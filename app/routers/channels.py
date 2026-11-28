@@ -14,6 +14,7 @@ from app.decoder import parse_packet, try_decrypt_packet_with_channel_key
 from app.models import (
     Channel,
     ChannelDetail,
+    ChannelFilteredCounts,
     ChannelMessageCounts,
     ChannelTopSender,
     ChannelUnreadSummaryResponse,
@@ -237,6 +238,15 @@ async def get_channel_detail(key: str) -> ChannelDetail:
         unique_sender_count=stats["unique_sender_count"],
         top_senders_24h=[ChannelTopSender(**s) for s in stats["top_senders_24h"]],
         path_hash_width_24h=stats["path_hash_width_24h"],
+        filtered_counts=ChannelFilteredCounts(
+            **{
+                reason: ChannelMessageCounts(**counts)
+                for reason, counts in (
+                    await MessageRepository.get_filtered_channel_counts(channel.key)
+                ).items()
+                if reason in ("replay", "geofence")
+            }
+        ),
     )
 
 

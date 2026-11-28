@@ -128,3 +128,47 @@ describe('ChannelInfoPane key visibility', () => {
     expect(screen.getByText('Show Key')).toBeInTheDocument();
   });
 });
+
+describe('ChannelInfoPane hidden-by-filters counts', () => {
+  it('shows replay and geofence counts when anything was hidden', async () => {
+    const key = 'DD'.repeat(16);
+    const channel = makeChannel(key, 'Public', false);
+    const counts = (n: number) => ({
+      last_1h: n,
+      last_24h: n * 10,
+      last_48h: n * 20,
+      last_7d: n * 70,
+      all_time: n * 100,
+    });
+    mockGetChannelDetail.mockResolvedValue({
+      ...makeDetail(channel),
+      message_counts: counts(1),
+      filtered_counts: { replay: counts(2), geofence: counts(3) },
+    });
+
+    render(<ChannelInfoPane {...baseProps} channelKey={key} channels={[channel]} />);
+
+    const table = await screen.findByRole('table', { name: 'Hidden by filters' });
+    expect(table).toHaveTextContent('Replayed');
+    expect(table).toHaveTextContent('Geofenced');
+    expect(table).toHaveTextContent('300');
+  });
+
+  it('shows no filter table when nothing was hidden', async () => {
+    const key = 'EE'.repeat(16);
+    const channel = makeChannel(key, 'Public', false);
+    mockGetChannelDetail.mockResolvedValue({
+      ...makeDetail(channel),
+      message_counts: { last_1h: 1, last_24h: 1, last_48h: 1, last_7d: 1, all_time: 1 },
+      filtered_counts: {
+        replay: { last_1h: 0, last_24h: 0, last_48h: 0, last_7d: 0, all_time: 0 },
+        geofence: { last_1h: 0, last_24h: 0, last_48h: 0, last_7d: 0, all_time: 0 },
+      },
+    });
+
+    render(<ChannelInfoPane {...baseProps} channelKey={key} channels={[channel]} />);
+
+    await screen.findByText('Unique Senders');
+    expect(screen.queryByRole('table', { name: 'Hidden by filters' })).not.toBeInTheDocument();
+  });
+});

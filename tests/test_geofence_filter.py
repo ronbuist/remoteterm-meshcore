@@ -292,3 +292,57 @@ class TestGeofenceSettings:
         ):
             with pytest.raises(ValidationError):
                 AppSettingsUpdate(**bad)
+
+
+class TestFilteredCounts:
+    @pytest.fixture(autouse=True)
+    async def _setup(self, test_db):
+        await AppSettingsRepository.update(
+            geofence_lat=AMSTERDAM[0],
+            geofence_lon=AMSTERDAM[1],
+            geofence_radius_km=25,
+            geofence_channels=["Public"],
+            replay_filter_hours=24,
+        )
+        await _repeater(AMS_KEY, "AMS-Diemen", DIEMEN)
+        await _repeater(GRN_KEY, "GRN-Stad", GRONINGEN)
+
+    @pytest.fixture(autouse=True)
+    def _radio_name(self):
+        with patch("app.services.geofence._current_radio_name", return_value="TenBoer"):
+            yield
+
+    @pytest.mark.asyncio
+    async def test_counts_each_hidden_message_once(self, test_db, captured_broadcasts):
+        import time
+
+        from app.repository import ChannelRepository
+        from app.routers.channels import get_channel_detail
+
+        _, mock_broadcast = captured_broadcasts
+        now = int(time.time())
+        await ChannelRepository.upsert(key=CHANNEL_KEY, name="Public", is_hashtag=False)
+
+        # Geofenced spam, heard twice via different Amsterdam routes: one count.
+        await _ingest(mock_broadcast, path="77581f", path_len=1, received_at=now, timestamp=now)
+        await _ingest(
+            mock_broadcast, path="77581fc25ff6", path_len=2, received_at=now, timestamp=now
+        )
+        # A message from Groningen, then a replay of it with a new timestamp.
+        await _ingest(
+            mock_broadcast, path="c25ff6", path_len=1, text="hello", received_at=now, timestamp=now
+        )
+        await _ingest(
+            mock_broadcast,
+            path="c25ff6",
+            path_len=1,
+            text="hello",
+            received_at=now + 5,
+            timestamp=now + 5,
+        )
+
+        detail = await get_channel_detail(CHANNEL_KEY)
+        assert detail.filtered_counts.geofence.all_time == 1
+        assert detail.filtered_counts.geofence.last_1h == 1
+        assert detail.filtered_counts.replay.all_time == 1
+        assert detail.message_counts.all_time == 1

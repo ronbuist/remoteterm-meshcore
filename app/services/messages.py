@@ -293,6 +293,13 @@ async def find_channel_replay(
         window_seconds=hours * 3600,
     )
     if original_id is not None:
+        await MessageRepository.record_filtered_channel_message(
+            conversation_key=conversation_key,
+            reason="replay",
+            text=text,
+            sender_timestamp=sender_timestamp,
+            received_at=received_at,
+        )
         logger.info(
             'Dropped replayed channel message "%s" for %r (replays msg ID %d)',
             truncate_for_log(text),
@@ -337,6 +344,13 @@ async def drop_by_geofence(
     )
     if existing is not None:
         return False
+    await MessageRepository.record_filtered_channel_message(
+        conversation_key=conversation_key,
+        reason="geofence",
+        text=text,
+        sender_timestamp=sender_timestamp,
+        received_at=received_at,
+    )
     logger.info(
         'Dropped channel message "%s" for %r: origin hop %d (%s = %s) is inside the geofence',
         truncate_for_log(text),

@@ -720,6 +720,58 @@ class MessageRepository:
         return MessageRepository._row_to_message(row)
 
     @staticmethod
+    async def record_filtered_channel_message(
+        *,
+        conversation_key: str,
+        reason: str,
+        text: str,
+        sender_timestamp: int | None,
+        received_at: int,
+    ) -> None:
+        """Count a channel message hidden by a filter (once per distinct message)."""
+        import hashlib
+
+        digest = hashlib.sha256(f"{sender_timestamp or 0}\0{text}".encode()).hexdigest()[:32]
+        async with db.tx() as conn:
+            await conn.execute(
+                "INSERT OR IGNORE INTO channel_filtered_messages "
+                "(conversation_key, reason, message_hash, received_at) VALUES (?, ?, ?, ?)",
+                (conversation_key.upper(), reason, digest, received_at),
+            )
+
+    @staticmethod
+    async def get_filtered_channel_counts(conversation_key: str) -> dict[str, dict[str, int]]:
+        """Time-windowed counts of hidden messages per filter reason."""
+        import time as _time
+
+        now = int(_time.time())
+        windows = (now - 3600, now - 86400, now - 172800, now - 604800)
+        async with db.readonly() as conn:
+            async with conn.execute(
+                """
+                SELECT reason, COUNT(*) AS all_time,
+                    SUM(CASE WHEN received_at >= ? THEN 1 ELSE 0 END) AS last_1h,
+                    SUM(CASE WHEN received_at >= ? THEN 1 ELSE 0 END) AS last_24h,
+                    SUM(CASE WHEN received_at >= ? THEN 1 ELSE 0 END) AS last_48h,
+                    SUM(CASE WHEN received_at >= ? THEN 1 ELSE 0 END) AS last_7d
+                FROM channel_filtered_messages WHERE conversation_key = ?
+                GROUP BY reason
+                """,
+                (*windows, conversation_key.upper()),
+            ) as cursor:
+                rows = await cursor.fetchall()
+        return {
+            row["reason"]: {
+                "last_1h": row["last_1h"] or 0,
+                "last_24h": row["last_24h"] or 0,
+                "last_48h": row["last_48h"] or 0,
+                "last_7d": row["last_7d"] or 0,
+                "all_time": row["all_time"] or 0,
+            }
+            for row in rows
+        }
+
+    @staticmethod
     async def get_last_outgoing_channel_at(conversation_key: str, at_or_before: int) -> int | None:
         """Latest received_at of one of our own messages on a channel, up to a moment."""
         async with db.readonly() as conn:

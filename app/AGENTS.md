@@ -283,7 +283,7 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 
 ### Channels
 - `GET /channels`
-- `GET /channels/{key}/detail`
+- `GET /channels/{key}/detail` — includes `filtered_counts` (replay / geofence: messages hidden by those filters, one row per distinct message in `channel_filtered_messages`)
 - `POST /channels`
 - `POST /channels/bulk-hashtag`
 - `DELETE /channels/{key}`

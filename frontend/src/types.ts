@@ -300,6 +300,13 @@ export interface ChannelDetail {
   unique_sender_count: number;
   top_senders_24h: ChannelTopSender[];
   path_hash_width_24h: PathHashWidthStats;
+  /** Messages hidden by the replay filter or the geofence, counted once each */
+  filtered_counts?: ChannelFilteredCounts;
+}
+
+export interface ChannelFilteredCounts {
+  replay: ChannelMessageCounts;
+  geofence: ChannelMessageCounts;
 }
 
 /** A single path that a message took to reach us */

@@ -403,6 +403,13 @@ class PathHashWidthStats(BaseModel):
     triple_byte_pct: float = 0.0
 
 
+class ChannelFilteredCounts(BaseModel):
+    """Channel messages hidden by RemoteTerm filters, counted once per message."""
+
+    replay: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
+    geofence: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
+
+
 class ChannelDetail(BaseModel):
     """Comprehensive channel profile data."""
 
@@ -412,6 +419,7 @@ class ChannelDetail(BaseModel):
     unique_sender_count: int = 0
     top_senders_24h: list[ChannelTopSender] = Field(default_factory=list)
     path_hash_width_24h: PathHashWidthStats = Field(default_factory=PathHashWidthStats)
+    filtered_counts: ChannelFilteredCounts = Field(default_factory=ChannelFilteredCounts)
 
 
 class MessagePath(BaseModel):
