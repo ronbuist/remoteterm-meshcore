@@ -13,6 +13,7 @@ from app.models import (
     MAX_REPLAY_FILTER_HOURS,
     MAX_SEND_GAP_SECONDS,
     AppSettings,
+    MapRepeaterLocation,
     TelemetryHistoryEntry,
 )
 from app.path_utils import normalize_repeater_prefixes
@@ -21,6 +22,7 @@ from app.repository import (
     AppSettingsRepository,
     ChannelRepository,
     ContactRepository,
+    MapRepeaterLocationRepository,
     RepeaterTelemetryRepository,
 )
 from app.services.ollama_summary import OllamaConfigError, normalize_ollama_base_url
@@ -471,6 +473,19 @@ async def _background_map_import() -> None:
         await run_map_import()
     except Exception as exc:
         logger.warning("Map import failed: %s", exc)
+
+
+@router.get("/map-import/locations", response_model=list[MapRepeaterLocation])
+async def get_map_import_locations() -> list[MapRepeaterLocation]:
+    """Imported map repeater locations, for placing hops on the route map.
+
+    Empty while the import is switched off, matching the geofence, which also
+    ignores the table then.
+    """
+    settings = await AppSettingsRepository.get()
+    if not settings.map_import_enabled:
+        return []
+    return await MapRepeaterLocationRepository.get_all()
 
 
 @router.post("/map-import", response_model=AppSettings)

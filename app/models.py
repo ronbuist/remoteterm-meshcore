@@ -995,6 +995,17 @@ MAX_GEOFENCE_REPLY_WINDOW_MINUTES = 1440
 MAX_MAP_IMPORT_RADIUS_KM = 2000
 
 
+class MapRepeaterLocation(BaseModel):
+    """A repeater location imported from the MeshCore map (not a contact)."""
+
+    public_key: str
+    name: str | None = None
+    type: int = 2
+    lat: float
+    lon: float
+    updated_at: int | None = None
+
+
 class AppSettings(BaseModel):
     """Application settings stored in the database."""
 

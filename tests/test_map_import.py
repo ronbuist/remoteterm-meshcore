@@ -191,3 +191,20 @@ class TestGeofenceUsesImportedLocations:
             )
         )
         assert await self._ingest(mock_broadcast, "hello") is not None
+
+
+class TestLocationsEndpoint:
+    @pytest.mark.asyncio
+    async def test_returns_locations_only_when_enabled(self, test_db):
+        from app.routers.settings import get_map_import_locations
+
+        await MapRepeaterLocationRepository.replace_all(
+            [(AMS_KEY, "AMS (map)", 2, DIEMEN[0], DIEMEN[1], T0)]
+        )
+        assert await get_map_import_locations() == []
+
+        await AppSettingsRepository.update(map_import_enabled=True)
+        result = await get_map_import_locations()
+        assert [(r.public_key, r.name, r.lat) for r in result] == [
+            (AMS_KEY, "AMS (map)", DIEMEN[0])
+        ]

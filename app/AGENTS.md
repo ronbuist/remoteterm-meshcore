@@ -323,6 +323,7 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 - `GET /settings/tracked-telemetry-contacts/schedule` — contact telemetry scheduling (shared ceiling with repeaters)
 - `POST /settings/muted-channels/toggle`
 - `POST /settings/map-import` — fetch repeater locations from the MeshCore map now (400 without a geofence centre, 502 when the map API fails)
+- `GET /settings/map-import/locations` — imported map repeater locations (empty while the import is off); the frontend route map merges them into hop resolution (`mergeImportedRepeaterLocations`)
 
 ### Fanout
 - `GET /fanout` — list all fanout configs

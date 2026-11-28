@@ -11,6 +11,7 @@ from app.models import (
     ContactAdvertPathSummary,
     ContactNameHistory,
     ContactUpsert,
+    MapRepeaterLocation,
 )
 from app.path_utils import first_hop_hex, normalize_contact_route, normalize_route_override
 
@@ -912,6 +913,25 @@ class MapRepeaterLocationRepository:
                 "(public_key, name, type, lat, lon, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
                 rows,
             )
+
+    @staticmethod
+    async def get_all() -> list[MapRepeaterLocation]:
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT public_key, name, type, lat, lon, updated_at FROM map_repeater_locations"
+            ) as cursor:
+                rows = await cursor.fetchall()
+        return [
+            MapRepeaterLocation(
+                public_key=row["public_key"],
+                name=row["name"],
+                type=row["type"],
+                lat=row["lat"],
+                lon=row["lon"],
+                updated_at=row["updated_at"],
+            )
+            for row in rows
+        ]
 
     @staticmethod
     async def count() -> int:

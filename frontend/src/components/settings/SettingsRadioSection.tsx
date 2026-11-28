@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '../ui/dialog';
 import { api } from '../../api';
+import { clearImportedRepeaterLocationsCache } from '../../hooks/useImportedRepeaterLocations';
 import { RADIO_PRESETS } from '../../utils/radioPresets';
 import { stripRegionScopePrefix } from '../../utils/regionScope';
 import type {
@@ -1620,6 +1621,7 @@ export function SettingsRadioSection({
                   setMapImporting(true);
                   try {
                     const result = await api.runMapImport();
+                    clearImportedRepeaterLocationsCache();
                     toast.success(`Imported ${result.map_import_count} repeater locations`);
                     await onSaveAppSettings({});
                   } catch (err) {

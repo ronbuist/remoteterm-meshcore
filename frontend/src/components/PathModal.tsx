@@ -1,9 +1,10 @@
-import { useState, lazy, Suspense } from 'react';
+import { useMemo, useState, lazy, Suspense } from 'react';
 import type { Contact, RadioConfig, MessagePath } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 import { Button } from './ui/button';
 import {
   resolvePath,
+  mergeImportedRepeaterLocations,
   parsePathHops,
   calculateDistance,
   isValidLocation,
@@ -16,6 +17,7 @@ import { formatTime } from '../utils/messageParser';
 import { getMapFocusHash } from '../utils/urlHash';
 import { useDistanceUnit } from '../contexts/DistanceUnitContext';
 import type { DistanceUnit } from '../utils/distanceUnits';
+import { useImportedRepeaterLocations } from '../hooks/useImportedRepeaterLocations';
 
 const PathRouteMap = lazy(() =>
   import('./PathRouteMap').then((m) => ({ default: m.PathRouteMap }))
@@ -56,11 +58,18 @@ export function PathModal({
   const hasPaths = paths.length > 0;
   const showAnalyzePacket = hasPaths && packetId != null && onAnalyzePacket;
 
+  // Repeaters known only from the MeshCore map import also get placed on the route.
+  const importedLocations = useImportedRepeaterLocations(open && hasPaths);
+  const routeContacts = useMemo(
+    () => mergeImportedRepeaterLocations(contacts, importedLocations),
+    [contacts, importedLocations]
+  );
+
   // Resolve all paths
   const resolvedPaths = hasPaths
     ? paths.map((p) => ({
         ...p,
-        resolved: resolvePath(p.path, senderInfo, contacts, config, p.path_len),
+        resolved: resolvePath(p.path, senderInfo, routeContacts, config, p.path_len),
       }))
     : [];
 

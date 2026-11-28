@@ -1,4 +1,10 @@
-import type { Contact, ContactRoute, RadioConfig, MessagePath } from '../types';
+import type {
+  Contact,
+  ContactRoute,
+  MapRepeaterLocation,
+  RadioConfig,
+  MessagePath,
+} from '../types';
 import type { DistanceUnit } from './distanceUnits';
 import { CONTACT_TYPE_REPEATER } from '../types';
 
@@ -705,4 +711,49 @@ function calculateTotalDistances(
 
   // Return total if we calculated any distance
   return hasAnyDistance ? [totalDistance] : null;
+}
+
+/**
+ * Add repeater locations imported from the MeshCore map to a contact list, for
+ * placing path hops on the route map. A contact that already has a location
+ * keeps it; a contact without one takes the map location; map repeaters we never
+ * heard become extra repeater entries named "<name> (map)".
+ */
+export function mergeImportedRepeaterLocations(
+  contacts: Contact[],
+  imported: MapRepeaterLocation[]
+): Contact[] {
+  if (imported.length === 0) return contacts;
+  const byKey = new Map(imported.map((loc) => [loc.public_key.toLowerCase(), loc]));
+  const seen = new Set<string>();
+  const merged = contacts.map((contact) => {
+    const key = contact.public_key.toLowerCase();
+    const loc = byKey.get(key);
+    if (!loc) return contact;
+    seen.add(key);
+    if (isValidLocation(contact.lat, contact.lon)) return contact;
+    return { ...contact, lat: loc.lat, lon: loc.lon };
+  });
+  for (const [key, loc] of byKey) {
+    if (seen.has(key)) continue;
+    merged.push({
+      public_key: key,
+      name: `${loc.name || key.slice(0, 12)} (map)`,
+      type: loc.type,
+      flags: 0,
+      direct_path: null,
+      direct_path_len: -1,
+      direct_path_hash_mode: -1,
+      last_advert: null,
+      lat: loc.lat,
+      lon: loc.lon,
+      last_seen: null,
+      on_radio: false,
+      favorite: false,
+      last_contacted: null,
+      last_read_at: null,
+      first_seen: null,
+    });
+  }
+  return merged;
 }

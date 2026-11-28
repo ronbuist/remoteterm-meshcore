@@ -169,6 +169,16 @@ export interface Contact {
   flood_scope_override?: string | null;
 }
 
+/** A repeater location imported from the MeshCore map (not a contact). */
+export interface MapRepeaterLocation {
+  public_key: string;
+  name: string | null;
+  type: number;
+  lat: number;
+  lon: number;
+  updated_at: number | null;
+}
+
 export interface ContactRoute {
   path: string;
   path_len: number;

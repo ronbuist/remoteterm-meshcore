@@ -2,6 +2,7 @@ import type {
   AppSettings,
   AppSettingsUpdate,
   BulkCreateHashtagChannelsResult,
+  MapRepeaterLocation,
   Channel,
   ChannelDetail,
   ChannelUnreadSummary,
@@ -350,6 +351,7 @@ export const api = {
       body: JSON.stringify(settings),
     }),
   runMapImport: () => fetchJson<AppSettings>('/settings/map-import', { method: 'POST' }),
+  getMapRepeaterLocations: () => fetchJson<MapRepeaterLocation[]>('/settings/map-import/locations'),
 
   // Block lists
   toggleBlockedKey: (key: string) =>

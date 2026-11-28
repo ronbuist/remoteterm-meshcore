@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  mergeImportedRepeaterLocations,
   parsePathHops,
   extractPacketPayloadHex,
   findContactsByPrefix,
@@ -876,5 +877,55 @@ describe('formatPathHopWidths', () => {
         { path: '1A2B', path_len: 2, received_at: 1700000001 }, // 1-byte
       ])
     ).toBe('1B/2B');
+  });
+});
+
+describe('mergeImportedRepeaterLocations', () => {
+  const imported = [
+    { public_key: 'AA'.repeat(32), name: 'Heard', type: 2, lat: 52.3, lon: 4.9, updated_at: null },
+    { public_key: 'bb'.repeat(32), name: 'Placed', type: 2, lat: 52.4, lon: 5.0, updated_at: null },
+    {
+      public_key: 'cc'.repeat(32),
+      name: 'MapOnly',
+      type: 2,
+      lat: 52.5,
+      lon: 5.2,
+      updated_at: null,
+    },
+  ];
+
+  it('keeps heard locations, fills missing ones and adds map-only repeaters', () => {
+    const contacts = [
+      createContact({ public_key: 'aa'.repeat(32), name: 'Heard', lat: 53.2, lon: 6.5 }),
+      createContact({ public_key: 'bb'.repeat(32), name: 'Placed', lat: null, lon: null }),
+    ];
+    const merged = mergeImportedRepeaterLocations(contacts, imported);
+
+    expect(merged).toHaveLength(3);
+    expect(merged[0]).toBe(contacts[0]);
+    expect(merged[1]).toMatchObject({ name: 'Placed', lat: 52.4, lon: 5.0 });
+    expect(merged[2]).toMatchObject({
+      public_key: 'cc'.repeat(32),
+      name: 'MapOnly (map)',
+      type: CONTACT_TYPE_REPEATER,
+      lat: 52.5,
+    });
+  });
+
+  it('returns the same list when nothing was imported', () => {
+    const contacts = [createContact()];
+    expect(mergeImportedRepeaterLocations(contacts, [])).toBe(contacts);
+  });
+
+  it('lets resolvePath place a hop known only from the map', () => {
+    const merged = mergeImportedRepeaterLocations([], imported);
+    const resolved = resolvePath(
+      'cc',
+      { name: 'X', publicKeyOrPrefix: 'dd', lat: null, lon: null },
+      merged,
+      null,
+      1
+    );
+    expect(resolved.hops[0].matches[0]).toMatchObject({ name: 'MapOnly (map)', lat: 52.5 });
   });
 });
