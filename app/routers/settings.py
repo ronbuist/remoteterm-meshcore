@@ -9,6 +9,7 @@ from app.models import (
     CONTACT_TYPE_REPEATER,
     MAX_GEOFENCE_RADIUS_KM,
     MAX_GEOFENCE_REPLY_WINDOW_MINUTES,
+    MAX_MAP_IMPORT_RADIUS_KM,
     MAX_REPLAY_FILTER_HOURS,
     MAX_SEND_GAP_SECONDS,
     AppSettings,
@@ -161,6 +162,16 @@ class AppSettingsUpdate(BaseModel):
             "Let geofenced messages through for this many minutes after our own "
             "message on that channel (0 = off)"
         ),
+    )
+    map_import_enabled: bool | None = Field(
+        default=None,
+        description="Import repeater locations from the MeshCore map once a day",
+    )
+    map_import_radius_km: float | None = Field(
+        default=None,
+        gt=0,
+        le=MAX_MAP_IMPORT_RADIUS_KM,
+        description="Only import map repeaters within this many km of the geofence centre",
     )
 
 
@@ -388,7 +399,13 @@ async def update_settings(update: AppSettingsUpdate) -> AppSettings:
         kwargs["geofence_channels"] = cleaned_channels
     if update.geofence_reply_window_minutes is not None:
         kwargs["geofence_reply_window_minutes"] = update.geofence_reply_window_minutes
-    geofence_changes = {k: v for k, v in kwargs.items() if k.startswith("geofence_")}
+    if update.map_import_enabled is not None:
+        kwargs["map_import_enabled"] = update.map_import_enabled
+    if update.map_import_radius_km is not None:
+        kwargs["map_import_radius_km"] = update.map_import_radius_km
+    geofence_changes = {
+        k: v for k, v in kwargs.items() if k.startswith(("geofence_", "map_import_"))
+    }
     if geofence_changes:
         logger.info("Updating geofence settings: %s", geofence_changes)
 
@@ -426,8 +443,48 @@ async def update_settings(update: AppSettingsUpdate) -> AppSettings:
             logger.info("known_regions changed; scheduling region backfill")
             asyncio.create_task(backfill_message_regions(result.known_regions))
 
+        # Re-import map locations straight away when the import was switched on
+        # or its area moved, instead of waiting for the daily run.
+        import_area_keys = {
+            "map_import_enabled",
+            "map_import_radius_km",
+            "geofence_lat",
+            "geofence_lon",
+        }
+        if (
+            result.map_import_enabled
+            and result.geofence_lat is not None
+            and result.geofence_lon is not None
+            and import_area_keys & kwargs.keys()
+        ):
+            asyncio.create_task(_background_map_import())
+
         return result
 
+    return await AppSettingsRepository.get()
+
+
+async def _background_map_import() -> None:
+    from app.services.map_import import run_map_import
+
+    try:
+        await run_map_import()
+    except Exception as exc:
+        logger.warning("Map import failed: %s", exc)
+
+
+@router.post("/map-import", response_model=AppSettings)
+async def run_map_import_now() -> AppSettings:
+    """Fetch repeater locations from the MeshCore map now (for the geofence filter)."""
+    from app.services.map_import import run_map_import
+
+    try:
+        await run_map_import()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.warning("Map import failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Map import failed: {exc}") from exc
     return await AppSettingsRepository.get()
 
 

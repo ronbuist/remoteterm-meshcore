@@ -4,6 +4,7 @@ from app.repository.contacts import (
     ContactAdvertPathRepository,
     ContactNameHistoryRepository,
     ContactRepository,
+    MapRepeaterLocationRepository,
 )
 from app.repository.fanout import FanoutConfigRepository
 from app.repository.messages import MessageRepository
@@ -19,6 +20,7 @@ __all__ = [
     "ContactNameHistoryRepository",
     "ContactRepository",
     "FanoutConfigRepository",
+    "MapRepeaterLocationRepository",
     "MessageRepository",
     "RawPacketRepository",
     "RepeaterTelemetryRepository",

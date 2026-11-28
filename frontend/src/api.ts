@@ -349,6 +349,7 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(settings),
     }),
+  runMapImport: () => fetchJson<AppSettings>('/settings/map-import', { method: 'POST' }),
 
   // Block lists
   toggleBlockedKey: (key: string) =>

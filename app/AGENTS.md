@@ -322,6 +322,7 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 - `POST /settings/tracked-telemetry-contacts/toggle` — toggle tracked LPP telemetry for any contact (max 8)
 - `GET /settings/tracked-telemetry-contacts/schedule` — contact telemetry scheduling (shared ceiling with repeaters)
 - `POST /settings/muted-channels/toggle`
+- `POST /settings/map-import` — fetch repeater locations from the MeshCore map now (400 without a geofence centre, 502 when the map API fails)
 
 ### Fanout
 - `GET /fanout` — list all fanout configs
@@ -406,6 +407,7 @@ Repository writes should prefer typed models such as `ContactUpsert` over ad hoc
 - `send_gap_seconds`
 - `replay_filter_hours` (0 = off; incoming channel messages with the same channel + exact text as one received within N hours but a different sender timestamp are not stored; their raw packet is linked to the original)
 - `geofence_lat`, `geofence_lon`, `geofence_radius_km` (0 = off), `geofence_channels` (names or keys), `geofence_reply_window_minutes` (see `services/geofence.py`: an incoming channel message on a listed channel is not stored when the first path hop that resolves to located repeaters has all its candidates inside the circle; unlocated/ambiguous hops are skipped; `@[radio name]` mentions, messages within the reply window after our own post on that channel, and echoes of an already-stored message always pass; the raw packet stays undecrypted)
+- `map_import_enabled`, `map_import_radius_km`, `map_import_last_at`, `map_import_count` (see `services/map_import.py`: once a day, and on `POST /settings/map-import`, repeaters/room servers within the radius of the geofence centre and on our radio frequency are fetched from `map.meshcore.io/api/v1/nodes` into `map_repeater_locations`; that table only fills in hop locations for the geofence, never contacts, and heard-advert locations win)
 
 Note: MQTT, community MQTT, and bot configs were migrated to the `fanout_configs` table (migrations 36-38).
 

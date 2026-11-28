@@ -86,6 +86,10 @@ const baseSettings: AppSettings = {
   geofence_radius_km: 0,
   geofence_channels: [],
   geofence_reply_window_minutes: 30,
+  map_import_enabled: false,
+  map_import_radius_km: 300,
+  map_import_last_at: null,
+  map_import_count: 0,
   telemetry_interval_hours: 8,
   telemetry_routed_hourly: false,
   ollama_enabled: false,
@@ -522,6 +526,26 @@ describe('SettingsModal', () => {
         geofence_lon: 4.9,
         geofence_channels: ['Public', '#amsterdam'],
         geofence_reply_window_minutes: 15,
+      });
+    });
+  });
+
+  it('saves the map import settings', async () => {
+    const { onSaveAppSettings } = renderModal();
+    openRadioSection();
+
+    fireEvent.change(screen.getByLabelText('Centre latitude'), { target: { value: '52.37' } });
+    fireEvent.change(screen.getByLabelText('Centre longitude'), { target: { value: '4.9' } });
+    fireEvent.click(screen.getByLabelText('Repeater Locations from the MeshCore Map'));
+    fireEvent.change(screen.getByLabelText('Import radius (km)'), { target: { value: '250' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save Messaging Settings' })[0]);
+
+    await waitFor(() => {
+      expect(onSaveAppSettings).toHaveBeenCalledWith({
+        geofence_lat: 52.37,
+        geofence_lon: 4.9,
+        map_import_enabled: true,
+        map_import_radius_km: 250,
       });
     });
   });

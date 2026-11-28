@@ -992,6 +992,7 @@ MAX_SEND_GAP_SECONDS = 30.0
 MAX_REPLAY_FILTER_HOURS = 168
 MAX_GEOFENCE_RADIUS_KM = 1000
 MAX_GEOFENCE_REPLY_WINDOW_MINUTES = 1440
+MAX_MAP_IMPORT_RADIUS_KM = 2000
 
 
 class AppSettings(BaseModel):
@@ -1134,6 +1135,23 @@ class AppSettings(BaseModel):
             "minutes after one of our own messages on that channel. Messages that "
             "@[mention] this radio always come through. 0 = no reply window"
         ),
+    )
+    map_import_enabled: bool = Field(
+        default=False,
+        description=(
+            "Import repeater locations from the MeshCore map (map.meshcore.io) once a day, "
+            "to place path hops our radio never heard an advert for"
+        ),
+    )
+    map_import_radius_km: float = Field(
+        default=300,
+        description="Only import map repeaters within this many km of the geofence centre",
+    )
+    map_import_last_at: int | None = Field(
+        default=None, description="Unix time of the last successful map import"
+    )
+    map_import_count: int = Field(
+        default=0, description="Number of repeater locations stored by the last map import"
     )
     send_gap_seconds: float = Field(
         default=DEFAULT_SEND_GAP_SECONDS,

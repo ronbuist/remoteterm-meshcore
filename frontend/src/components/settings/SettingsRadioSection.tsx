@@ -216,6 +216,9 @@ export function SettingsRadioSection({
   const [geofenceRadius, setGeofenceRadius] = useState('');
   const [geofenceChannels, setGeofenceChannels] = useState('');
   const [geofenceReplyWindow, setGeofenceReplyWindow] = useState('');
+  const [mapImportEnabled, setMapImportEnabled] = useState(false);
+  const [mapImportRadius, setMapImportRadius] = useState('');
+  const [mapImporting, setMapImporting] = useState(false);
   const [resendIgnoreRepeaters, setResendIgnoreRepeaters] = useState('');
   const [floodBusy, setFloodBusy] = useState(false);
   const [floodError, setFloodError] = useState<string | null>(null);
@@ -254,6 +257,8 @@ export function SettingsRadioSection({
     setGeofenceRadius(String(appSettings.geofence_radius_km ?? 0));
     setGeofenceChannels((appSettings.geofence_channels ?? []).join(', '));
     setGeofenceReplyWindow(String(appSettings.geofence_reply_window_minutes ?? 30));
+    setMapImportEnabled(appSettings.map_import_enabled ?? false);
+    setMapImportRadius(String(appSettings.map_import_radius_km ?? 300));
     setResendIgnoreRepeaters((appSettings.auto_resend_ignore_repeaters ?? []).join(', '));
   }, [appSettings]);
 
@@ -535,6 +540,24 @@ export function SettingsRadioSection({
           return;
         }
         update.geofence_reply_window_minutes = newReplyWindow;
+      }
+      if (mapImportEnabled !== (appSettings.map_import_enabled ?? false)) {
+        update.map_import_enabled = mapImportEnabled;
+      }
+      const newImportRadius = Number(mapImportRadius);
+      if (
+        mapImportRadius.trim() !== '' &&
+        newImportRadius !== (appSettings.map_import_radius_km ?? 300)
+      ) {
+        if (isNaN(newImportRadius) || newImportRadius <= 0 || newImportRadius > 2000) {
+          setFloodError('Map import radius must be between 1 and 2000 km');
+          return;
+        }
+        update.map_import_radius_km = newImportRadius;
+      }
+      if (mapImportEnabled && (geofenceLat.trim() === '' || geofenceLon.trim() === '')) {
+        setFloodError('Set the geofence centre before turning on the map import');
+        return;
       }
       if (Object.keys(update).length > 0) {
         await onSaveAppSettings(update);
@@ -1557,6 +1580,65 @@ export function SettingsRadioSection({
           always come through, as does anything arriving within the reply window after your own
           message on that channel. Dropped packets stay in the packet feed.
         </p>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-start gap-3 rounded-md border border-border/60 p-3">
+          <Checkbox
+            id="map-import-enabled"
+            checked={mapImportEnabled}
+            onCheckedChange={(checked) => setMapImportEnabled(checked === true)}
+            className="mt-0.5"
+          />
+          <div className="space-y-2">
+            <Label htmlFor="map-import-enabled">Repeater Locations from the MeshCore Map</Label>
+            <p className="text-[0.8125rem] text-muted-foreground">
+              Once a day, fetch repeater locations from map.meshcore.io for repeaters near the
+              geofence centre on your radio's frequency. They fill in path hops whose adverts never
+              reached you with a location. Locations heard from adverts always take precedence.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Label htmlFor="map-import-radius" className="text-xs text-muted-foreground">
+                Import radius (km)
+              </Label>
+              <Input
+                id="map-import-radius"
+                type="number"
+                min="1"
+                max="2000"
+                step="any"
+                value={mapImportRadius}
+                onChange={(e) => setMapImportRadius(e.target.value)}
+                className="w-28"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={mapImporting || !appSettings.map_import_enabled}
+                onClick={async () => {
+                  setMapImporting(true);
+                  try {
+                    const result = await api.runMapImport();
+                    toast.success(`Imported ${result.map_import_count} repeater locations`);
+                    await onSaveAppSettings({});
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Map import failed');
+                  } finally {
+                    setMapImporting(false);
+                  }
+                }}
+              >
+                {mapImporting ? 'Importing…' : 'Import now'}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {appSettings.map_import_last_at
+                ? `Last import: ${new Date(appSettings.map_import_last_at * 1000).toLocaleString()}, ${appSettings.map_import_count} repeaters`
+                : 'Not imported yet'}
+            </p>
+          </div>
+        </div>
       </div>
 
       {floodError && (

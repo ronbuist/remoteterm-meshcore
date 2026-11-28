@@ -892,3 +892,58 @@ class ContactNameHistoryRepository:
             )
             for row in rows
         ]
+
+
+class MapRepeaterLocationRepository:
+    """Repeater locations imported from the MeshCore map (map.meshcore.io).
+
+    Only used to place path hops; never treated as contacts.
+    """
+
+    @staticmethod
+    async def replace_all(
+        rows: list[tuple[str, str | None, int, float, float, int | None]],
+    ) -> None:
+        """Replace the whole table with (public_key, name, type, lat, lon, updated_at) rows."""
+        async with db.tx() as conn:
+            await conn.execute("DELETE FROM map_repeater_locations")
+            await conn.executemany(
+                "INSERT OR REPLACE INTO map_repeater_locations "
+                "(public_key, name, type, lat, lon, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                rows,
+            )
+
+    @staticmethod
+    async def count() -> int:
+        async with db.readonly() as conn:
+            async with conn.execute("SELECT COUNT(*) FROM map_repeater_locations") as cursor:
+                row = await cursor.fetchone()
+        return int(row[0]) if row else 0
+
+    @staticmethod
+    async def get_by_prefixes(prefixes: list[str]) -> dict[str, list[Contact]]:
+        """Map each key prefix to the imported repeaters it matches, as Contact objects."""
+        normalized = list(dict.fromkeys(p.lower() for p in prefixes if p))
+        if not normalized:
+            return {}
+        conditions = " OR ".join(["public_key LIKE ?"] * len(normalized))
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT public_key, name, type, lat, lon FROM map_repeater_locations "
+                f"WHERE {conditions}",
+                [f"{p}%" for p in normalized],
+            ) as cursor:
+                rows = await cursor.fetchall()
+        result: dict[str, list[Contact]] = {p: [] for p in normalized}
+        for row in rows:
+            contact = Contact(
+                public_key=row["public_key"],
+                name=row["name"],
+                type=row["type"],
+                lat=row["lat"],
+                lon=row["lon"],
+            )
+            for p in normalized:
+                if contact.public_key.startswith(p):
+                    result[p].append(contact)
+        return result

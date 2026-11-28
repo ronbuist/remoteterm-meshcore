@@ -131,6 +131,10 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Failed to start fanout modules")
 
+    from app.services.map_import import start_map_import_loop, stop_map_import_loop
+
+    start_map_import_loop()
+
     startup_radio_task = asyncio.create_task(_startup_radio_connect_and_setup())
     app.state.startup_radio_task = startup_radio_task
 
@@ -143,6 +147,7 @@ async def lifespan(app: FastAPI):
             await startup_radio_task
         except asyncio.CancelledError:
             pass
+    await stop_map_import_loop()
     await fanout_manager.stop_all()
     await radio_manager.stop_connection_monitor()
     await stop_background_contact_reconciliation()

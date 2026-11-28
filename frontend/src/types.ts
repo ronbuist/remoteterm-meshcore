@@ -408,6 +408,10 @@ export interface AppSettings {
   geofence_radius_km: number;
   geofence_channels: string[];
   geofence_reply_window_minutes: number;
+  map_import_enabled: boolean;
+  map_import_radius_km: number;
+  map_import_last_at: number | null;
+  map_import_count: number;
 }
 
 export interface AppSettingsUpdate {
@@ -433,6 +437,8 @@ export interface AppSettingsUpdate {
   geofence_radius_km?: number;
   geofence_channels?: string[];
   geofence_reply_window_minutes?: number;
+  map_import_enabled?: boolean;
+  map_import_radius_km?: number;
 }
 
 export interface ChannelUnreadSummary {

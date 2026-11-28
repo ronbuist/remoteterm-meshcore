@@ -13,7 +13,9 @@ on the map as the message's origin:
 - every match outside the circle -> origin outside, the message is kept
 - no located match, or matches both inside and outside -> skip to the next hop
 
-If no hop can be placed the message is kept. Messages that @[mention] this
+If no hop can be placed the message is kept. Locations come from adverts our
+radio heard, plus (optionally) repeaters imported from the MeshCore map, see
+``services/map_import.py``. Messages that @[mention] this
 radio always come through, and so does anything arriving within the reply
 window after one of our own messages on that channel, so replies to us from
 inside the circle are not lost.
@@ -34,6 +36,7 @@ from app.repository import (
     AppSettingsRepository,
     ChannelRepository,
     ContactRepository,
+    MapRepeaterLocationRepository,
     MessageRepository,
 )
 
@@ -89,6 +92,26 @@ def classify_path_origin(
     return None
 
 
+async def located_repeaters_for_hops(
+    hops: Sequence[str], *, use_map: bool
+) -> dict[str, list[Contact]]:
+    """Located repeater candidates per hop: heard adverts first, then the map import.
+
+    A repeater whose advert we heard with a location keeps that location; the
+    imported map location is only used for repeaters we have no location for.
+    """
+    located = await ContactRepository.get_located_repeaters_by_prefixes(list(hops))
+    if not use_map:
+        return located
+    imported = await MapRepeaterLocationRepository.get_by_prefixes(list(hops))
+    for prefix, candidates in imported.items():
+        have = {c.public_key for c in located.get(prefix, [])}
+        extra = [c for c in candidates if c.public_key not in have]
+        if extra:
+            located.setdefault(prefix, []).extend(extra)
+    return located
+
+
 def geofence_active(settings: AppSettings) -> bool:
     return (
         settings.geofence_radius_km > 0
@@ -140,7 +163,7 @@ async def check_channel_geofence(
     hops = path_hops(path, path_len)
     if not hops:
         return None
-    located = await ContactRepository.get_located_repeaters_by_prefixes(hops)
+    located = await located_repeaters_for_hops(hops, use_map=settings.map_import_enabled)
     origin = classify_path_origin(
         hops,
         located,
