@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.repository import MessageRepository, RawPacketRepository
+from app.repository import AppSettingsRepository, MessageRepository, RawPacketRepository
 
 TEST_KEY = "9CD8FCF22A47333B591D96A2B848B73F"
 GRUNN_KEY = "0123456789ABCDEF0123456789ABCDEF"
@@ -79,3 +79,37 @@ async def test_same_text_different_time_is_stored(test_db, captured_broadcasts):
         mock_broadcast, key=GRUNN_KEY, text="test", ts=T0 + 60, received=T0 + 60
     )
     assert other is not None
+
+
+@pytest.mark.asyncio
+async def test_hidden_replay_on_another_channel_is_skipped(test_db, captured_broadcasts):
+    """A replay hidden on #test comes back from the queue a day later on #grunn."""
+    _, mock_broadcast = captured_broadcasts
+    await AppSettingsRepository.update(replay_filter_hours=24)
+    await _fallback(mock_broadcast, key=TEST_KEY, text="Test", ts=T0, received=T0)
+
+    copy = await _fallback(
+        mock_broadcast, key=GRUNN_KEY, text="Test", ts=T0 + 600, received=T0 + 30 * 3600
+    )
+    assert copy is None
+
+
+@pytest.mark.asyncio
+async def test_same_text_elsewhere_kept_without_replay_filter(test_db, captured_broadcasts):
+    _, mock_broadcast = captured_broadcasts
+    await _fallback(mock_broadcast, key=TEST_KEY, text="Test", ts=T0, received=T0)
+    other = await _fallback(
+        mock_broadcast, key=GRUNN_KEY, text="Test", ts=T0 + 600, received=T0 + 600
+    )
+    assert other is not None
+
+
+@pytest.mark.asyncio
+async def test_same_text_outside_window_is_stored(test_db, captured_broadcasts):
+    _, mock_broadcast = captured_broadcasts
+    await AppSettingsRepository.update(replay_filter_hours=1)
+    await _fallback(mock_broadcast, key=TEST_KEY, text="Test", ts=T0, received=T0)
+    later = await _fallback(
+        mock_broadcast, key=GRUNN_KEY, text="Test", ts=T0 + 7200, received=T0 + 7200
+    )
+    assert later is not None

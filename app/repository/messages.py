@@ -735,6 +735,28 @@ class MessageRepository:
         return (int(row["id"]), row["conversation_key"]) if row else None
 
     @staticmethod
+    async def find_channel_text_elsewhere(
+        *, conversation_key: str, text: str, around: int, window_seconds: int
+    ) -> tuple[int, str] | None:
+        """(id, conversation_key) of the same text on another channel near a moment.
+
+        ``around`` is compared with both the stored message's received time and
+        its sender timestamp, so a message drained from the radio queue long
+        after it was sent still matches by its own sender timestamp.
+        """
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT id, conversation_key FROM messages "
+                "WHERE type = 'CHAN' AND conversation_key != ? AND text = ? "
+                "AND (ABS(received_at - ?) <= ? "
+                "     OR ABS(COALESCE(sender_timestamp, received_at) - ?) <= ?) "
+                "LIMIT 1",
+                (conversation_key.upper(), text, around, window_seconds, around, window_seconds),
+            ) as cursor:
+                row = await cursor.fetchone()
+        return (int(row["id"]), row["conversation_key"]) if row else None
+
+    @staticmethod
     async def record_filtered_channel_message(
         *,
         conversation_key: str,

@@ -585,10 +585,22 @@ async def create_fallback_channel_message(
         text=text,
         sender_timestamp=sender_timestamp,
     )
+    if twin is None:
+        # Replays the replay filter hid on the right channel have no exact twin
+        # (other sender timestamp). With the replay filter on, the same text on
+        # another channel within its window is treated the same way.
+        hours = (await AppSettingsRepository.get()).replay_filter_hours or 0
+        if hours > 0:
+            twin = await MessageRepository.find_channel_text_elsewhere(
+                conversation_key=conversation_key_normalized,
+                text=text,
+                around=sender_timestamp,
+                window_seconds=hours * 3600,
+            )
     if twin is not None:
         logger.warning(
-            "Skipped fallback channel message for %r: already stored as msg ID %d on channel %s "
-            "(radio channel slot was reassigned)",
+            "Skipped fallback channel message for %r: same message stored as msg ID %d on "
+            "channel %s (radio channel slot was reassigned)",
             _format_channel_log_target(channel_name, conversation_key_normalized),
             twin[0],
             twin[1],
