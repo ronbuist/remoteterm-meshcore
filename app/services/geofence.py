@@ -10,7 +10,10 @@ The filter walks the path from the start and places each hop it can:
 - every repeater the hop hash matches (only repeaters with a known location
   count) inside the circle  -> the hop votes "inside"
 - every match outside the circle -> the hop votes "outside"
-- no located match, or matches both inside and outside -> the hop doesn't vote
+- matches both inside and outside -> resolved by the neighbouring hops (the
+  candidate near the closest hop with a single known location); failing that,
+  hop 1 votes "inside" if any candidate is inside, other hops don't vote
+- no located match -> the hop doesn't vote
 
 The first three voting hops decide by majority; a tie, or no voting hop at
 all, keeps the message. Locations come from adverts our
@@ -88,6 +91,46 @@ class PathOrigin:
         )
 
 
+# An ambiguous hop is resolved to the candidate nearest a neighbouring hop with a
+# single known location, if that candidate is within radio range of it and
+# clearly nearer than the others.
+NEIGHBOUR_RANGE_KM = 80.0
+NEIGHBOUR_MARGIN = 2.0
+
+
+def _single_location(candidates: list[Contact]) -> Contact | None:
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _resolve_by_neighbours(
+    index: int, candidates: list[Contact], per_hop: list[list[Contact]]
+) -> Contact | None:
+    """Pick the candidate nearest the closest hop (before or after) with one location."""
+    refs: list[Contact] = []
+    for step in range(1, len(per_hop)):
+        for j in (index - step, index + step):
+            if 0 <= j < len(per_hop):
+                ref = _single_location(per_hop[j])
+                if ref is not None:
+                    refs.append(ref)
+        if refs:
+            break
+    if not refs:
+        return None
+    scored = sorted(
+        (
+            min(distance_km(c.lat, c.lon, r.lat, r.lon) for r in refs),  # type: ignore[arg-type]
+            i,
+        )
+        for i, c in enumerate(candidates)
+    )
+    best_km, best_i = scored[0]
+    second_km = scored[1][0] if len(scored) > 1 else float("inf")
+    if best_km <= NEIGHBOUR_RANGE_KM and second_km >= best_km * NEIGHBOUR_MARGIN:
+        return candidates[best_i]
+    return None
+
+
 def classify_path_origin(
     hops: Sequence[str],
     located_by_hop: dict[str, list[Contact]],
@@ -101,27 +144,48 @@ def classify_path_origin(
     A single hop is not trusted on its own: a short hash can match a repeater
     elsewhere while the real (unknown) one is near the sender, a heard location
     can be wrong, and a sender can prepend a fake hop. A tie keeps the message
-    (``inside`` False). Hops with no located match, or with candidates both
-    inside and outside the circle, don't vote.
+    (``inside`` False).
+
+    A hop is placed when all its located candidates lie on the same side of the
+    circle. A hop with candidates on both sides is resolved by its neighbours
+    (the candidate near the closest hop with a single known location). If that
+    fails and it is the very first hop, it votes inside as soon as one candidate
+    is inside: hop 1 is the repeater next to the sender. Otherwise it doesn't
+    vote, nor does a hop with no located candidate.
     """
+
+    def is_inside(c: Contact) -> bool:
+        return distance_km(center_lat, center_lon, c.lat, c.lon) <= radius_km  # type: ignore[arg-type]
+
+    def names(cs: list[Contact]) -> tuple[str, ...]:
+        return tuple(c.name or c.public_key[:12] for c in cs)
+
+    per_hop = [
+        [c for c in located_by_hop.get(hop.lower(), []) if c.lat is not None and c.lon is not None]
+        for hop in hops
+    ]
     votes: list[PlacedHop] = []
     for index, hop in enumerate(hops):
-        candidates = [c for c in located_by_hop.get(hop.lower(), []) if c.lat is not None]
+        candidates = per_hop[index]
         if not candidates:
             continue
-        inside = [
-            distance_km(center_lat, center_lon, c.lat, c.lon) <= radius_km  # type: ignore[arg-type]
-            for c in candidates
-        ]
-        if all(inside) or not any(inside):
-            votes.append(
-                PlacedHop(
-                    hop_index=index,
-                    hop=hop,
-                    inside=all(inside),
-                    repeater_names=tuple(c.name or c.public_key[:12] for c in candidates),
+        sides = [is_inside(c) for c in candidates]
+        placed: PlacedHop | None = None
+        if all(sides) or not any(sides):
+            placed = PlacedHop(index, hop, all(sides), names(candidates))
+        else:
+            chosen = _resolve_by_neighbours(index, candidates, per_hop)
+            if chosen is not None:
+                placed = PlacedHop(index, hop, is_inside(chosen), names([chosen]))
+            elif index == 0:
+                placed = PlacedHop(
+                    index,
+                    hop,
+                    True,
+                    names([c for c, inside in zip(candidates, sides, strict=True) if inside]),
                 )
-            )
+        if placed is not None:
+            votes.append(placed)
             if len(votes) >= vote_hops:
                 break
     if not votes:

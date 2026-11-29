@@ -1576,10 +1576,12 @@ export function SettingsRadioSection({
         </div>
         <p className="text-[0.8125rem] text-muted-foreground">
           Drops an incoming message on these channels when most of the first three repeaters in its
-          path that have a known location lie inside the circle. Repeaters without a location, and
-          short hop hashes that match repeaters both inside and outside, don't count. Messages that
-          @-mention you always come through, as does anything arriving within the reply window after
-          your own message on that channel. Dropped packets stay in the packet feed.
+          path that have a known location lie inside the circle. A short hop hash that matches
+          repeaters both inside and outside is resolved by the neighbouring hops; if that fails, the
+          first hop counts as inside when any match is inside. Repeaters without a location don't
+          count. Messages that @-mention you always come through, as does anything arriving within
+          the reply window after your own message on that channel. Dropped packets stay in the
+          packet feed.
         </p>
       </div>
 

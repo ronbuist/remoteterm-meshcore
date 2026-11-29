@@ -172,8 +172,49 @@ class TestGeofenceFilter:
 
     @pytest.mark.asyncio
     async def test_only_ambiguous_or_unknown_hops_keep_message(self, test_db, captured_broadcasts):
+        """An ambiguous hop that isn't hop 1 and has no placed neighbour doesn't vote."""
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="eeab", path_len=2)
+        assert msg_id is not None
+
+    @pytest.mark.asyncio
+    async def test_ambiguous_first_hop_without_neighbours_counts_inside(
+        self, test_db, captured_broadcasts
+    ):
         _, mock_broadcast = captured_broadcasts
         msg_id, _ = await _ingest(mock_broadcast, path="abee", path_len=2)
+        assert msg_id is None
+
+    @pytest.mark.asyncio
+    async def test_ambiguous_hops_resolved_by_neighbours(self, test_db, captured_broadcasts):
+        """Spam route of 29 Nov: hops 1 and 4 ambiguous (Amsterdam or Essen/Eindhoven),
+        hops 3 and 5 unknown, then out of the circle via Bussum and Hilversum."""
+        _, mock_broadcast = captured_broadcasts
+        await AppSettingsRepository.update(geofence_radius_km=15)
+        for key, name, loc in (
+            ("0c1e" + "a1" * 30, "NL-AMS-RP-OOSTENBURG1", (52.3692, 4.9239)),
+            ("0c1e" + "a2" * 30, "DE-NW-ME-HaH-TMP2", (51.2175, 7.0127)),
+            ("055f" + "a3" * 30, "NL-AMS-RP-LEIPESHITOUWE", (52.3504, 4.8880)),
+            ("8888" + "a4" * 30, "Ams Zuidas", (52.3367, 4.8737)),
+            ("8888" + "a5" * 30, "NL-EHV-RP-Tube", (51.4221, 5.4763)),
+            ("442f" + "a6" * 30, "NL-NH-BSS-ZUID", (52.2653, 5.1824)),
+            ("7101" + "a7" * 30, "NL-NH-HVS", (52.2152, 5.1435)),
+        ):
+            await _repeater(key, name, loc)
+        msg_id, _ = await _ingest(mock_broadcast, path="0c1e055ff4cd888889e3442f7101", path_len=7)
+        assert msg_id is None
+
+    @pytest.mark.asyncio
+    async def test_ambiguous_first_hop_resolved_outside(self, test_db, captured_broadcasts):
+        """A genuine Eindhoven message whose hop 1 hash also matches Amsterdam Zuidas."""
+        _, mock_broadcast = captured_broadcasts
+        for key, name, loc in (
+            ("8888" + "a4" * 30, "Ams Zuidas", (52.3367, 4.8737)),
+            ("8888" + "a5" * 30, "NL-EHV-RP-Tube", (51.4221, 5.4763)),
+            ("e1e1" + "a8" * 30, "NL-EHV-Other", (51.4416, 5.4697)),
+        ):
+            await _repeater(key, name, loc)
+        msg_id, _ = await _ingest(mock_broadcast, path="8888e1e1c25f", path_len=3)
         assert msg_id is not None
 
     @pytest.mark.asyncio
