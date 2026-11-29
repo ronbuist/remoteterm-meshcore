@@ -152,6 +152,29 @@ describe('ChannelInfoPane hidden-by-filters counts', () => {
     expect(table).toHaveTextContent('Replayed');
     expect(table).toHaveTextContent('Geofenced');
     expect(table).toHaveTextContent('300');
+    expect(table).not.toHaveTextContent('Too old/new');
+  });
+
+  it('shows age and malformed rows once they caught something', async () => {
+    const key = 'FF'.repeat(16);
+    const channel = makeChannel(key, 'Public', false);
+    const zero = { last_1h: 0, last_24h: 0, last_48h: 0, last_7d: 0, all_time: 0 };
+    mockGetChannelDetail.mockResolvedValue({
+      ...makeDetail(channel),
+      message_counts: { ...zero, all_time: 5 },
+      filtered_counts: {
+        replay: zero,
+        geofence: zero,
+        age: { ...zero, all_time: 4 },
+        malformed: zero,
+      },
+    });
+
+    render(<ChannelInfoPane {...baseProps} channelKey={key} channels={[channel]} />);
+
+    const table = await screen.findByRole('table', { name: 'Hidden by filters' });
+    expect(table).toHaveTextContent('Too old/new');
+    expect(table).not.toHaveTextContent('Malformed');
   });
 
   it('shows no filter table when nothing was hidden', async () => {

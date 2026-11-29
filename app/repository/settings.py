@@ -62,6 +62,8 @@ class SettingsUpdate(TypedDict, total=False):
     geofence_radius_km: float | None
     geofence_channels: list[str] | None
     geofence_reply_window_minutes: int | None
+    message_age_limit_minutes: int | None
+    malformed_filter: bool | None
     map_import_enabled: bool | None
     map_import_radius_km: float | None
     map_import_last_at: int | None
@@ -156,6 +158,8 @@ class AppSettingsRepository:
             geofence_reply_window_minutes=_number_column(
                 row, "geofence_reply_window_minutes", int, 10
             ),
+            message_age_limit_minutes=_number_column(row, "message_age_limit_minutes", int, 0),
+            malformed_filter=bool(_number_column(row, "malformed_filter", int, 0)),
             map_import_enabled=bool(_number_column(row, "map_import_enabled", int, 0)),
             map_import_radius_km=_number_column(row, "map_import_radius_km", float, 300.0),
             map_import_last_at=_number_column(row, "map_import_last_at", int, None),

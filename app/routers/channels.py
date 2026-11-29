@@ -244,7 +244,7 @@ async def get_channel_detail(key: str) -> ChannelDetail:
                 for reason, counts in (
                     await MessageRepository.get_filtered_channel_counts(channel.key)
                 ).items()
-                if reason in ("replay", "geofence")
+                if reason in ("replay", "geofence", "age", "malformed")
             }
         ),
     )

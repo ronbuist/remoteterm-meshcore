@@ -307,6 +307,8 @@ export interface ChannelDetail {
 export interface ChannelFilteredCounts {
   replay: ChannelMessageCounts;
   geofence: ChannelMessageCounts;
+  age?: ChannelMessageCounts;
+  malformed?: ChannelMessageCounts;
 }
 
 /** A single path that a message took to reach us */
@@ -425,6 +427,8 @@ export interface AppSettings {
   geofence_radius_km: number;
   geofence_channels: string[];
   geofence_reply_window_minutes: number;
+  message_age_limit_minutes: number;
+  malformed_filter: boolean;
   map_import_enabled: boolean;
   map_import_radius_km: number;
   map_import_last_at: number | null;
@@ -454,6 +458,8 @@ export interface AppSettingsUpdate {
   geofence_radius_km?: number;
   geofence_channels?: string[];
   geofence_reply_window_minutes?: number;
+  message_age_limit_minutes?: number;
+  malformed_filter?: boolean;
   map_import_enabled?: boolean;
   map_import_radius_km?: number;
 }

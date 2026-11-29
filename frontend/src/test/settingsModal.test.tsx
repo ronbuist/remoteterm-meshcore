@@ -86,6 +86,8 @@ const baseSettings: AppSettings = {
   geofence_radius_km: 0,
   geofence_channels: [],
   geofence_reply_window_minutes: 10,
+  message_age_limit_minutes: 0,
+  malformed_filter: false,
   map_import_enabled: false,
   map_import_radius_km: 300,
   map_import_last_at: null,
@@ -526,6 +528,22 @@ describe('SettingsModal', () => {
         geofence_lon: 4.9,
         geofence_channels: ['Public', '#amsterdam'],
         geofence_reply_window_minutes: 15,
+      });
+    });
+  });
+
+  it('saves the age limit and malformed filter', async () => {
+    const { onSaveAppSettings } = renderModal();
+    openRadioSection();
+
+    fireEvent.change(screen.getByLabelText('Message Age Limit'), { target: { value: '90' } });
+    fireEvent.click(screen.getByLabelText('Hide Malformed Channel Messages'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save Messaging Settings' })[0]);
+
+    await waitFor(() => {
+      expect(onSaveAppSettings).toHaveBeenCalledWith({
+        message_age_limit_minutes: 90,
+        malformed_filter: true,
       });
     });
   });

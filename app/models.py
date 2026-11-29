@@ -408,6 +408,8 @@ class ChannelFilteredCounts(BaseModel):
 
     replay: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
     geofence: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
+    age: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
+    malformed: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
 
 
 class ChannelDetail(BaseModel):
@@ -1001,6 +1003,7 @@ MAX_REPLAY_FILTER_HOURS = 168
 MAX_GEOFENCE_RADIUS_KM = 1000
 MAX_GEOFENCE_REPLY_WINDOW_MINUTES = 1440
 MAX_MAP_IMPORT_RADIUS_KM = 2000
+MAX_MESSAGE_AGE_LIMIT_MINUTES = 10080
 
 
 class MapRepeaterLocation(BaseModel):
@@ -1153,6 +1156,20 @@ class AppSettings(BaseModel):
             "A geofenced message still comes through if it arrives within this many "
             "minutes after one of our own messages on that channel. Messages that "
             "@[mention] this radio always come through. 0 = no reply window"
+        ),
+    )
+    message_age_limit_minutes: int = Field(
+        default=0,
+        description=(
+            "Hide incoming channel messages whose sender timestamp is more than this many "
+            "minutes before or after the time they were received. 0 = off"
+        ),
+    )
+    malformed_filter: bool = Field(
+        default=False,
+        description=(
+            "Hide incoming channel messages with a zero sender timestamp, a timestamp "
+            "more than a week off, or no text"
         ),
     )
     map_import_enabled: bool = Field(

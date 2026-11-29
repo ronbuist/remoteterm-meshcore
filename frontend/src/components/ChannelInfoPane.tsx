@@ -231,7 +231,11 @@ export function ChannelInfoPane({
 
 function filteredTotal(detail: ChannelDetail): number {
   const counts = detail.filtered_counts;
-  return counts ? counts.replay.all_time + counts.geofence.all_time : 0;
+  if (!counts) return 0;
+  return [counts.replay, counts.geofence, counts.age, counts.malformed].reduce(
+    (sum, c) => sum + (c?.all_time ?? 0),
+    0
+  );
 }
 
 function FilteredCountsTable({ counts }: { counts: ChannelFilteredCounts }) {
@@ -239,6 +243,10 @@ function FilteredCountsTable({ counts }: { counts: ChannelFilteredCounts }) {
     { label: 'Replayed', c: counts.replay },
     { label: 'Geofenced', c: counts.geofence },
   ];
+  // Age and malformed are optional filters: only show their rows once they caught something.
+  if (counts.age && counts.age.all_time > 0) rows.push({ label: 'Too old/new', c: counts.age });
+  if (counts.malformed && counts.malformed.all_time > 0)
+    rows.push({ label: 'Malformed', c: counts.malformed });
   return (
     <div className="mt-2.5">
       <span className="text-muted-foreground text-xs">Hidden by filters</span>

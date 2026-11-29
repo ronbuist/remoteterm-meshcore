@@ -10,6 +10,7 @@ from app.models import (
     MAX_GEOFENCE_RADIUS_KM,
     MAX_GEOFENCE_REPLY_WINDOW_MINUTES,
     MAX_MAP_IMPORT_RADIUS_KM,
+    MAX_MESSAGE_AGE_LIMIT_MINUTES,
     MAX_REPLAY_FILTER_HOURS,
     MAX_SEND_GAP_SECONDS,
     AppSettings,
@@ -164,6 +165,16 @@ class AppSettingsUpdate(BaseModel):
             "Let geofenced messages through for this many minutes after our own "
             "message on that channel (0 = off)"
         ),
+    )
+    message_age_limit_minutes: int | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_MESSAGE_AGE_LIMIT_MINUTES,
+        description="Hide channel messages stamped more than this many minutes off (0 = off)",
+    )
+    malformed_filter: bool | None = Field(
+        default=None,
+        description="Hide channel messages with a bad timestamp or no text",
     )
     map_import_enabled: bool | None = Field(
         default=None,
@@ -401,6 +412,10 @@ async def update_settings(update: AppSettingsUpdate) -> AppSettings:
         kwargs["geofence_channels"] = cleaned_channels
     if update.geofence_reply_window_minutes is not None:
         kwargs["geofence_reply_window_minutes"] = update.geofence_reply_window_minutes
+    if update.message_age_limit_minutes is not None:
+        kwargs["message_age_limit_minutes"] = update.message_age_limit_minutes
+    if update.malformed_filter is not None:
+        kwargs["malformed_filter"] = update.malformed_filter
     if update.map_import_enabled is not None:
         kwargs["map_import_enabled"] = update.map_import_enabled
     if update.map_import_radius_km is not None:

@@ -309,6 +309,60 @@ async def find_channel_replay(
     return original_id
 
 
+MALFORMED_MAX_SKEW_SECONDS = 7 * 86400
+
+
+async def drop_by_basic_filters(
+    *,
+    conversation_key: str,
+    channel_name: str | None,
+    text: str,
+    message_text: str,
+    sender_timestamp: int | None,
+    received_at: int,
+) -> bool:
+    """Malformed and message-age checks for an incoming channel message.
+
+    Both compare the sender timestamp with ``received_at`` (the time we heard
+    the packet; for historical decryption the original receive time), so a
+    re-run judges a message the same way. Invalid UTF-8 never gets here: the
+    decoder rejects it.
+    """
+    settings = await AppSettingsRepository.get()
+    reason: str | None = None
+    detail = ""
+    if settings.malformed_filter:
+        if not sender_timestamp:
+            reason, detail = "malformed", "zero timestamp"
+        elif abs(received_at - sender_timestamp) > MALFORMED_MAX_SKEW_SECONDS:
+            reason, detail = "malformed", "timestamp more than a week off"
+        elif not message_text.strip():
+            reason, detail = "malformed", "no text"
+    limit = settings.message_age_limit_minutes or 0
+    if reason is None and limit > 0 and sender_timestamp:
+        skew = received_at - sender_timestamp
+        if abs(skew) > limit * 60:
+            reason = "age"
+            detail = f"stamped {abs(skew) // 60} min {'early' if skew > 0 else 'ahead'}"
+    if reason is None:
+        return False
+    await MessageRepository.record_filtered_channel_message(
+        conversation_key=conversation_key,
+        reason=reason,
+        text=text,
+        sender_timestamp=sender_timestamp,
+        received_at=received_at,
+    )
+    logger.info(
+        'Dropped channel message "%s" for %r: %s (%s)',
+        truncate_for_log(text),
+        _format_channel_log_target(channel_name, conversation_key),
+        reason,
+        detail,
+    )
+    return True
+
+
 async def drop_by_geofence(
     *,
     conversation_key: str,
@@ -391,6 +445,16 @@ async def create_message_from_decrypted(
         candidates = await ContactRepository.get_by_name(sender)
         if len(candidates) == 1:
             resolved_sender_key = candidates[0].public_key
+
+    if await drop_by_basic_filters(
+        conversation_key=channel_key_normalized,
+        channel_name=channel_name,
+        text=text,
+        message_text=message_text,
+        sender_timestamp=timestamp,
+        received_at=received,
+    ):
+        return None
 
     replayed_id = await find_channel_replay(
         conversation_key=channel_key_normalized,
@@ -624,6 +688,16 @@ async def create_fallback_channel_message(
         candidates = await ContactRepository.get_by_name(sender_name)
         if len(candidates) == 1:
             resolved_sender_key = candidates[0].public_key
+
+    if await drop_by_basic_filters(
+        conversation_key=conversation_key_normalized,
+        channel_name=channel_name,
+        text=text,
+        message_text=message_text,
+        sender_timestamp=sender_timestamp,
+        received_at=received_at,
+    ):
+        return None
 
     if (
         await find_channel_replay(

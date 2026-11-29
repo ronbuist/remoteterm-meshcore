@@ -212,6 +212,8 @@ export function SettingsRadioSection({
   const [maxRadioContacts, setMaxRadioContacts] = useState('');
   const [sendGapSeconds, setSendGapSeconds] = useState('');
   const [replayFilterHours, setReplayFilterHours] = useState('');
+  const [messageAgeLimit, setMessageAgeLimit] = useState('');
+  const [malformedFilter, setMalformedFilter] = useState(false);
   const [geofenceLat, setGeofenceLat] = useState('');
   const [geofenceLon, setGeofenceLon] = useState('');
   const [geofenceRadius, setGeofenceRadius] = useState('');
@@ -253,6 +255,8 @@ export function SettingsRadioSection({
     setMaxRadioContacts(String(appSettings.max_radio_contacts));
     setSendGapSeconds(String(appSettings.send_gap_seconds));
     setReplayFilterHours(String(appSettings.replay_filter_hours ?? 0));
+    setMessageAgeLimit(String(appSettings.message_age_limit_minutes ?? 0));
+    setMalformedFilter(appSettings.malformed_filter ?? false);
     setGeofenceLat(appSettings.geofence_lat == null ? '' : String(appSettings.geofence_lat));
     setGeofenceLon(appSettings.geofence_lon == null ? '' : String(appSettings.geofence_lon));
     setGeofenceRadius(String(appSettings.geofence_radius_km ?? 0));
@@ -491,6 +495,21 @@ export function SettingsRadioSection({
         }
         update.auto_resend_ignore_repeaters = parsedIgnore;
       }
+      const newAgeLimit = Number(messageAgeLimit);
+      if (
+        messageAgeLimit.trim() !== '' &&
+        newAgeLimit !== (appSettings.message_age_limit_minutes ?? 0)
+      ) {
+        if (!Number.isInteger(newAgeLimit) || newAgeLimit < 0 || newAgeLimit > 10080) {
+          setFloodError('Message age limit must be a whole number of minutes between 0 and 10080');
+          return;
+        }
+        update.message_age_limit_minutes = newAgeLimit;
+      }
+      if (malformedFilter !== (appSettings.malformed_filter ?? false)) {
+        update.malformed_filter = malformedFilter;
+      }
+
       // Geofence: centre, radius (0 = off), channels and reply window.
       const newRadius = Number(geofenceRadius);
       if (geofenceRadius.trim() !== '' && newRadius !== (appSettings.geofence_radius_km ?? 0)) {
@@ -1501,6 +1520,43 @@ export function SettingsRadioSection({
           messages. Short common texts like &quot;ok&quot; from different people within the window
           are dropped too. Your own messages and normal repeats are not affected.
         </p>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <Label htmlFor="message-age-limit">Message Age Limit</Label>
+          <Input
+            id="message-age-limit"
+            type="number"
+            min="0"
+            max="10080"
+            step="1"
+            value={messageAgeLimit}
+            onChange={(e) => setMessageAgeLimit(e.target.value)}
+            className="w-28"
+          />
+          <span className="text-sm text-muted-foreground">minutes (0 = off)</span>
+        </div>
+        <p className="text-[0.8125rem] text-muted-foreground">
+          Hides channel messages whose send time is more than this far before or after the moment
+          they were received: late replays of old messages, and spam stamped in the future to stay
+          at the top. Nodes with a wrong clock are caught too, so start generous (60 minutes or
+          more).
+        </p>
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="malformed-filter"
+            checked={malformedFilter}
+            onCheckedChange={(checked) => setMalformedFilter(checked === true)}
+            className="mt-0.5"
+          />
+          <div className="space-y-1">
+            <Label htmlFor="malformed-filter">Hide Malformed Channel Messages</Label>
+            <p className="text-[0.8125rem] text-muted-foreground">
+              Messages with a zero timestamp, a timestamp more than a week off, or no text.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-2">
