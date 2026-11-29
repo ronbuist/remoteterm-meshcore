@@ -597,6 +597,18 @@ async def create_fallback_channel_message(
                 around=sender_timestamp,
                 window_seconds=hours * 3600,
             )
+    if twin is None and await MessageRepository.was_filtered_on_any_channel(
+        text=text, sender_timestamp=sender_timestamp
+    ):
+        # The companion can hand out its message history again (meshcomod keeps a
+        # per-client history ring; a new TCP connection slot starts from the oldest
+        # entry). Without a path the geofence can't judge such a copy, so a message
+        # a filter already hid must not come back this way.
+        logger.warning(
+            "Skipped fallback channel message for %r: it was already hidden by a filter",
+            _format_channel_log_target(channel_name, conversation_key_normalized),
+        )
+        return None
     if twin is not None:
         logger.warning(
             "Skipped fallback channel message for %r: same message stored as msg ID %d on "

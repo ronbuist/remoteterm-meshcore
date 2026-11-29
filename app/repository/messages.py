@@ -757,6 +757,23 @@ class MessageRepository:
         return (int(row["id"]), row["conversation_key"]) if row else None
 
     @staticmethod
+    async def was_filtered_on_any_channel(*, text: str, sender_timestamp: int | None) -> bool:
+        """Whether this exact message (text + sender timestamp) was hidden by a filter."""
+        digest = MessageRepository._filtered_hash(text, sender_timestamp)
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT 1 FROM channel_filtered_messages WHERE message_hash = ? LIMIT 1",
+                (digest,),
+            ) as cursor:
+                return await cursor.fetchone() is not None
+
+    @staticmethod
+    def _filtered_hash(text: str, sender_timestamp: int | None) -> str:
+        import hashlib
+
+        return hashlib.sha256(f"{sender_timestamp or 0}\0{text}".encode()).hexdigest()[:32]
+
+    @staticmethod
     async def record_filtered_channel_message(
         *,
         conversation_key: str,
@@ -766,9 +783,7 @@ class MessageRepository:
         received_at: int,
     ) -> None:
         """Count a channel message hidden by a filter (once per distinct message)."""
-        import hashlib
-
-        digest = hashlib.sha256(f"{sender_timestamp or 0}\0{text}".encode()).hexdigest()[:32]
+        digest = MessageRepository._filtered_hash(text, sender_timestamp)
         async with db.tx() as conn:
             await conn.execute(
                 "INSERT OR IGNORE INTO channel_filtered_messages "

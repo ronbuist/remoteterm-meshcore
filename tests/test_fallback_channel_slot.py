@@ -113,3 +113,24 @@ async def test_same_text_outside_window_is_stored(test_db, captured_broadcasts):
         mock_broadcast, key=GRUNN_KEY, text="Test", ts=T0 + 7200, received=T0 + 7200
     )
     assert later is not None
+
+
+@pytest.mark.asyncio
+async def test_message_hidden_by_a_filter_does_not_come_back(test_db, captured_broadcasts):
+    """Geofenced spam replayed from the companion's history, now without a path."""
+    _, mock_broadcast = captured_broadcasts
+    await MessageRepository.record_filtered_channel_message(
+        conversation_key=TEST_KEY,
+        reason="geofence",
+        text="Bot: buy stuff",
+        sender_timestamp=T0,
+        received_at=T0,
+    )
+    copy = await _fallback(
+        mock_broadcast, key=GRUNN_KEY, text="buy stuff", ts=T0, received=T0 + 86400
+    )
+    assert copy is None
+    same_channel = await _fallback(
+        mock_broadcast, key=TEST_KEY, text="buy stuff", ts=T0, received=T0 + 86400
+    )
+    assert same_channel is None
