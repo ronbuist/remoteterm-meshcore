@@ -32,6 +32,14 @@ class FanoutModule:
     async def stop(self) -> None:
         """Stop the module (e.g. disconnect from broker)."""
 
+    async def retire(self) -> None:
+        """Called before ``stop()`` when the module is deleted or disabled for good.
+
+        Override to remove what the module created outside RemoteTerm (for
+        example Home Assistant entities). A plain ``stop()`` (shutdown, restart,
+        settings reload) must leave those in place.
+        """
+
     async def on_message(self, data: dict) -> None:
         """Called for decoded messages (DM/channel). Override if needed."""
 

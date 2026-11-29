@@ -18,9 +18,12 @@ Entity types created:
 from __future__ import annotations
 
 import logging
+import re
 import time
 from types import SimpleNamespace
 from typing import Any
+
+import aiomqtt
 
 from app.fanout.base import FanoutModule, get_fanout_message_text
 from app.fanout.mqtt_base import BaseMqttPublisher, build_tls_context
@@ -403,6 +406,7 @@ class _HaMqttPublisher(BaseMqttPublisher):
     def __init__(self) -> None:
         super().__init__()
         self._on_connected_callback: Any = None
+        self._will_topic: str | None = None
 
     def _is_configured(self) -> bool:
         s = self._settings
@@ -418,6 +422,10 @@ class _HaMqttPublisher(BaseMqttPublisher):
         }
         if s.use_tls:
             kw["tls_context"] = build_tls_context(True, not s.tls_insecure)
+        if self._will_topic:
+            # If RemoteTerm disappears without a clean stop, the broker marks
+            # every entity of this integration unavailable.
+            kw["will"] = aiomqtt.Will(self._will_topic, payload=AVAILABILITY_OFFLINE, retain=True)
         return kw
 
     def _on_connected(self, settings: object) -> tuple[str, str]:
@@ -662,15 +670,31 @@ def _config_to_settings(config: dict) -> SimpleNamespace:
     )
 
 
+AVAILABILITY_ONLINE = "online"
+AVAILABILITY_OFFLINE = "offline"
+
+# Discovery topics published per integration, kept across module instances so
+# a settings reload (new instance) can still clear configs it no longer makes,
+# e.g. a channel that was unticked.
+_PUBLISHED_DISCOVERY_TOPICS: dict[str, list[str]] = {}
+
+
 class MqttHaModule(FanoutModule):
-    """Home Assistant MQTT Discovery fanout module."""
+    """Home Assistant MQTT Discovery fanout module.
+
+    Entities survive restarts: discovery configs are retained and only removed
+    when the integration is deleted or disabled (``retire``). While RemoteTerm
+    is down they show as unavailable through the availability topic, which is
+    set "offline" by a clean stop or by the broker's last will.
+    """
 
     def __init__(self, config_id: str, config: dict, *, name: str = "") -> None:
         super().__init__(config_id, config, name=name)
         self._publisher = _HaMqttPublisher()
         self._publisher.set_integration_name(name or config_id)
-        self._publisher._on_connected_callback = self._publish_discovery
-        self._discovery_topics: list[str] = []
+        self._publisher._on_connected_callback = self._on_broker_connected
+        self._publisher._will_topic = self._availability_topic
+        self._discovery_topics: list[str] = list(_PUBLISHED_DISCOVERY_TOPICS.get(config_id, []))
         self._radio_key: str | None = None
         self._radio_name: str | None = None
         self._channel_stats_at = 0.0
@@ -678,6 +702,11 @@ class MqttHaModule(FanoutModule):
     @property
     def _prefix(self) -> str:
         return self.config.get("topic_prefix", "meshcore")
+
+    @property
+    def _availability_topic(self) -> str:
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "", self.config_id)[:16] or "default"
+        return f"{self._prefix}/remoteterm_{safe_id}/availability"
 
     @property
     def _tracked_contacts(self) -> list[str]:
@@ -699,9 +728,32 @@ class MqttHaModule(FanoutModule):
         await self._publisher.start(settings)
 
     async def stop(self) -> None:
-        await self._remove_discovery()
+        """Disconnect, keeping the entities; mark them unavailable meanwhile."""
+        if self._publisher.connected and self._publisher._client:
+            try:
+                await self._publisher._client.publish(
+                    self._availability_topic, AVAILABILITY_OFFLINE, retain=True
+                )
+            except Exception:
+                pass  # best effort; the last will covers an unclean stop
         await self._publisher.stop()
+
+    async def retire(self) -> None:
+        """Integration deleted or disabled: remove its entities from HA."""
+        await self._remove_discovery()
+        await self._clear_retained_topics([self._availability_topic])
         self._discovery_topics.clear()
+        _PUBLISHED_DISCOVERY_TOPICS.pop(self.config_id, None)
+
+    async def _on_broker_connected(self) -> None:
+        if self._publisher._client:
+            try:
+                await self._publisher._client.publish(
+                    self._availability_topic, AVAILABILITY_ONLINE, retain=True
+                )
+            except Exception:
+                logger.debug("HA MQTT: availability publish failed", exc_info=True)
+        await self._publish_discovery()
 
     # ── Discovery publishing ──────────────────────────────────────────
 
@@ -799,8 +851,10 @@ class MqttHaModule(FanoutModule):
         if stale:
             await self._clear_retained_topics(stale)
         self._discovery_topics = new_topics
+        _PUBLISHED_DISCOVERY_TOPICS[self.config_id] = list(new_topics)
 
         for topic, payload in configs:
+            payload.setdefault("availability_topic", self._availability_topic)
             await self._publisher.publish(topic, payload, retain=True)
 
         for topic, payload in cached_repeater_states:
@@ -941,7 +995,11 @@ class MqttHaModule(FanoutModule):
 
             if key_changed:
                 old_key = self._radio_key
-                old_topics = list(self._discovery_topics)
+                # Only a real identity change removes the old radio's entities.
+                # Topics inherited from a previous instance of this integration
+                # (settings reload) with no identity yet are kept: the coming
+                # discovery publish clears whatever it no longer generates.
+                old_topics = list(self._discovery_topics) if old_key is not None else []
                 if old_topics:
                     await self._clear_retained_topics(old_topics)
                     self._discovery_topics.clear()

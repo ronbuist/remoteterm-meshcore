@@ -172,20 +172,27 @@ class FanoutManager:
         """Stop old module (if any) and start updated config."""
         lock = self._restart_locks.setdefault(config_id, asyncio.Lock())
         async with lock:
-            await self.remove_config(config_id)
-
             from app.repository.fanout import FanoutConfigRepository
 
             cfg = await FanoutConfigRepository.get(config_id)
-            if cfg is None or not cfg["enabled"]:
+            active = cfg is not None and bool(cfg["enabled"])
+            # A settings change restarts the module without retiring it, so
+            # whatever it created elsewhere (HA entities) stays in place.
+            await self.remove_config(config_id, retire=not active)
+            if cfg is None or not active:
                 return
             await self._start_module(cfg)
 
-    async def remove_config(self, config_id: str) -> None:
-        """Stop and remove a module."""
+    async def remove_config(self, config_id: str, *, retire: bool = True) -> None:
+        """Stop and remove a module; ``retire`` when it is deleted or disabled."""
         entry = self._modules.pop(config_id, None)
         if entry is not None:
             module, _ = entry
+            if retire:
+                try:
+                    await module.retire()
+                except Exception:
+                    logger.exception("Error retiring fanout module %s", config_id)
             try:
                 await module.stop()
             except Exception:

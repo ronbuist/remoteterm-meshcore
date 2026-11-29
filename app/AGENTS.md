@@ -216,6 +216,7 @@ Both traffic buckets come from one 24h raw-packet scan (`_packet_shape_24h`) sha
 - The 60-second radio stats sampling loop in `radio_stats.py` dispatches an enriched health snapshot (radio identity + full stats) to all fanout modules after each sample.
 - Community MQTT publishes raw packets only, but its derived `path` field for direct packets is emitted as comma-separated hop identifiers, not flat path bytes.
 - The Home Assistant MQTT module (`fanout/mqtt_ha.py`) can also expose `tracked_channels` (32-hex keys): per channel an HA device with message counts, replay/geofence-hidden counts and their sum `hidden_*` (totals with `state_class: total_increasing`, plus last-hour values) on `{prefix}/ch_<key12>/stats`, published at most once a minute from the health tick.
+- HA entities survive restarts and settings reloads: `MqttHaModule.stop()` only marks them unavailable (retained `offline` on `{prefix}/remoteterm_<config id>/availability`, also set as the MQTT last will; `online` on connect; every discovery config carries `availability_topic`). Entities are removed only by `retire()`, which `FanoutManager.remove_config` calls when an integration is deleted or disabled (not on reload, timeout restart or shutdown). Published discovery topics are remembered per config id across instances, so a reload still clears configs it no longer generates.
 - See `app/fanout/AGENTS_fanout.md` for full architecture details and event payload shapes.
 
 ### Web Push notifications
