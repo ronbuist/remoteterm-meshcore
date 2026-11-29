@@ -720,6 +720,21 @@ class MessageRepository:
         return MessageRepository._row_to_message(row)
 
     @staticmethod
+    async def find_channel_twin_elsewhere(
+        *, conversation_key: str, text: str, sender_timestamp: int | None
+    ) -> tuple[int, str] | None:
+        """(id, conversation_key) of the same channel message stored on another channel."""
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT id, conversation_key FROM messages "
+                "WHERE type = 'CHAN' AND conversation_key != ? AND text = ? "
+                "AND COALESCE(sender_timestamp, 0) = COALESCE(?, 0) LIMIT 1",
+                (conversation_key.upper(), text, sender_timestamp),
+            ) as cursor:
+                row = await cursor.fetchone()
+        return (int(row["id"]), row["conversation_key"]) if row else None
+
+    @staticmethod
     async def record_filtered_channel_message(
         *,
         conversation_key: str,

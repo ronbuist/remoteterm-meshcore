@@ -574,6 +574,27 @@ async def create_fallback_channel_message(
     conversation_key_normalized = conversation_key.upper()
     text = f"{sender_name}: {message_text}" if sender_name else message_text
 
+    # The companion reports channel messages by slot number only. When a slot
+    # was reloaded with another channel since the message was decrypted (TCP
+    # radios reload a slot before every send; queued messages are drained at
+    # startup), the slot resolves to the wrong channel. A message we already
+    # stored on another channel, same text and sender timestamp, is that same
+    # message: don't store a copy on the wrong channel.
+    twin = await MessageRepository.find_channel_twin_elsewhere(
+        conversation_key=conversation_key_normalized,
+        text=text,
+        sender_timestamp=sender_timestamp,
+    )
+    if twin is not None:
+        logger.warning(
+            "Skipped fallback channel message for %r: already stored as msg ID %d on channel %s "
+            "(radio channel slot was reassigned)",
+            _format_channel_log_target(channel_name, conversation_key_normalized),
+            twin[0],
+            twin[1],
+        )
+        return None
+
     resolved_sender_key: str | None = None
     if sender_name:
         candidates = await ContactRepository.get_by_name(sender_name)
