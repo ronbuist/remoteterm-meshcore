@@ -33,6 +33,17 @@ GRN_KEY = "c25ff6" + "22" * 29
 UNLOCATED_KEY = "e7ce59" + "33" * 29
 AMBIG_IN_KEY = "ab" + "01" * 31
 AMBIG_OUT_KEY = "ab" + "02" * 31
+ZUIVERINGSPARK_KEY = "64d4" + "44" * 30
+FLEVO_KEY = "f1e4" + "55" * 30
+ALBLASSERDAM_KEY = "b133" + "66" * 30
+ETTEN_KEY = "ce3f" + "77" * 30
+BREDA_KEY = "ceee" + "88" * 30
+
+ZUIVERINGSPARK = (52.3667, 4.8329)
+FLEVO = (52.3661, 4.9566)
+ALBLASSERDAM = (51.8970, 4.6833)
+ETTEN_LEUR = (51.5694, 4.6360)
+BREDA = (51.5726, 4.8182)
 
 
 async def _repeater(public_key: str, name: str, loc: tuple[float, float] | None) -> None:
@@ -98,6 +109,11 @@ class TestGeofenceFilter:
         await _repeater(UNLOCATED_KEY, "NoLocation", None)
         await _repeater(AMBIG_IN_KEY, "Ambig-In", DIEMEN)
         await _repeater(AMBIG_OUT_KEY, "Ambig-Out", GRONINGEN)
+        await _repeater(ZUIVERINGSPARK_KEY, "NL-AMS-Zuiveringspark", ZUIVERINGSPARK)
+        await _repeater(FLEVO_KEY, "NL-AMS-RP-FLEVO", FLEVO)
+        await _repeater(ALBLASSERDAM_KEY, "GM Solar Repeater", ALBLASSERDAM)
+        await _repeater(ETTEN_KEY, "NL-ETT-Winkelhart", ETTEN_LEUR)
+        await _repeater(BREDA_KEY, "nl-nb-brd-wolfslaar2", BREDA)
 
     @pytest.fixture(autouse=True)
     def _radio_name(self):
@@ -105,9 +121,9 @@ class TestGeofenceFilter:
             yield
 
     @pytest.mark.asyncio
-    async def test_first_hop_inside_is_dropped(self, test_db, captured_broadcasts):
+    async def test_majority_inside_is_dropped(self, test_db, captured_broadcasts):
         broadcasts, mock_broadcast = captured_broadcasts
-        msg_id, packet_id = await _ingest(mock_broadcast, path="77581fc25ff6", path_len=2)
+        msg_id, packet_id = await _ingest(mock_broadcast, path="775864d4f1e4c25f", path_len=4)
 
         assert msg_id is None
         assert await _rows() == []
@@ -116,20 +132,40 @@ class TestGeofenceFilter:
         assert packet is not None and packet[3] is None  # stays undecrypted
 
     @pytest.mark.asyncio
-    async def test_first_hop_outside_is_kept(self, test_db, captured_broadcasts):
+    async def test_single_hop_inside_is_dropped(self, test_db, captured_broadcasts):
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="77581f", path_len=1)
+        assert msg_id is None
+
+    @pytest.mark.asyncio
+    async def test_one_misplaced_first_hop_is_outvoted(self, test_db, captured_broadcasts):
+        """Spam whose hop 1 hash resolves to a repeater far away, then Amsterdam."""
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="b13364d4abf1e4c25f", path_len=5)
+        assert msg_id is None
+
+    @pytest.mark.asyncio
+    async def test_outside_origin_passing_amsterdam_is_kept(self, test_db, captured_broadcasts):
+        """Etten-Leur -> Breda -> ... -> Amsterdam: the first placed hops are outside."""
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="ce3fceeec25f775864d4", path_len=5)
+        assert msg_id is not None
+
+    @pytest.mark.asyncio
+    async def test_tie_is_kept(self, test_db, captured_broadcasts):
         _, mock_broadcast = captured_broadcasts
         msg_id, _ = await _ingest(mock_broadcast, path="c25ff677581f", path_len=2)
         assert msg_id is not None
 
     @pytest.mark.asyncio
-    async def test_unlocated_first_hop_is_skipped(self, test_db, captured_broadcasts):
+    async def test_unlocated_hops_do_not_vote(self, test_db, captured_broadcasts):
         _, mock_broadcast = captured_broadcasts
-        msg_id, _ = await _ingest(mock_broadcast, path="e7ce5977581fc25ff6", path_len=3)
+        msg_id, _ = await _ingest(mock_broadcast, path="e7ce5977581f64d4f1", path_len=3)
         assert msg_id is None
 
     @pytest.mark.asyncio
     async def test_ambiguous_hop_is_skipped(self, test_db, captured_broadcasts):
-        """1-byte 'ab' matches a repeater inside and one outside; '77' decides."""
+        """1-byte 'ab' matches a repeater inside and one outside; '77' votes alone."""
         _, mock_broadcast = captured_broadcasts
         msg_id, _ = await _ingest(mock_broadcast, path="ab77", path_len=2)
         assert msg_id is None
@@ -253,6 +289,23 @@ class TestClassifyPathOrigin:
     def test_no_hops(self):
         assert classify_path_origin([], {}, *AMSTERDAM, 25) is None
 
+    def test_only_first_three_placed_hops_vote(self):
+        from app.models import Contact
+
+        def located(key: str, loc: tuple[float, float]) -> list[Contact]:
+            return [Contact(public_key=key * 32, name=key, type=2, lat=loc[0], lon=loc[1])]
+
+        table = {
+            "aa": located("aa", GRONINGEN),
+            "bb": located("bb", DIEMEN),
+            "cc": located("cc", DIEMEN),
+            "dd": located("dd", GRONINGEN),
+        }
+        origin = classify_path_origin(["aa", "bb", "cc", "dd", "dd"], table, *AMSTERDAM, 25)
+        assert origin is not None and origin.inside
+        assert [v.hop for v in origin.votes] == ["aa", "bb", "cc"]
+        assert origin.inside_votes == 2
+
 
 class TestGeofenceSettings:
     @pytest.mark.asyncio
@@ -325,9 +378,7 @@ class TestFilteredCounts:
 
         # Geofenced spam, heard twice via different Amsterdam routes: one count.
         await _ingest(mock_broadcast, path="77581f", path_len=1, received_at=now, timestamp=now)
-        await _ingest(
-            mock_broadcast, path="77581fc25ff6", path_len=2, received_at=now, timestamp=now
-        )
+        await _ingest(mock_broadcast, path="7758ab", path_len=2, received_at=now + 1, timestamp=now)
         # A message from Groningen, then a replay of it with a new timestamp.
         await _ingest(
             mock_broadcast, path="c25ff6", path_len=1, text="hello", received_at=now, timestamp=now

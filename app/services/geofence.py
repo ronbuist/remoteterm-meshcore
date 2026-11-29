@@ -5,15 +5,15 @@ mesh: the first repeaters in a flood packet's path are near the sender. Sender
 names on channels are unsigned and the text can be anything, but the path is
 added hop by hop by the repeaters that actually forward the packet.
 
-The filter walks the path from the start and takes the first hop it can place
-on the map as the message's origin:
+The filter walks the path from the start and places each hop it can:
 
 - every repeater the hop hash matches (only repeaters with a known location
-  count) inside the circle  -> origin inside, the message is dropped
-- every match outside the circle -> origin outside, the message is kept
-- no located match, or matches both inside and outside -> skip to the next hop
+  count) inside the circle  -> the hop votes "inside"
+- every match outside the circle -> the hop votes "outside"
+- no located match, or matches both inside and outside -> the hop doesn't vote
 
-If no hop can be placed the message is kept. Locations come from adverts our
+The first three voting hops decide by majority; a tie, or no voting hop at
+all, keeps the message. Locations come from adverts our
 radio heard, plus (optionally) repeaters imported from the MeshCore map, see
 ``services/map_import.py``. Messages that @[mention] this
 radio always come through, and so does anything arriving within the reply
@@ -56,14 +56,36 @@ def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return EARTH_RADIUS_KM * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
+ORIGIN_VOTE_HOPS = 3
+
+
 @dataclass(frozen=True)
-class PathOrigin:
-    """The first hop of a path that could be placed relative to the circle."""
+class PlacedHop:
+    """A hop whose located candidates are all inside or all outside the circle."""
 
     hop_index: int
     hop: str
     inside: bool
     repeater_names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PathOrigin:
+    """Where a path starts, decided by a majority of its first placed hops."""
+
+    inside: bool
+    votes: tuple[PlacedHop, ...]
+
+    @property
+    def inside_votes(self) -> int:
+        return sum(1 for v in self.votes if v.inside)
+
+    def describe(self) -> str:
+        return "; ".join(
+            f"hop {v.hop_index + 1} {v.hop} {'in' if v.inside else 'out'} "
+            f"({', '.join(v.repeater_names)})"
+            for v in self.votes
+        )
 
 
 def classify_path_origin(
@@ -72,8 +94,17 @@ def classify_path_origin(
     center_lat: float,
     center_lon: float,
     radius_km: float,
+    vote_hops: int = ORIGIN_VOTE_HOPS,
 ) -> PathOrigin | None:
-    """Find the first hop whose located candidates are all inside or all outside."""
+    """Decide the origin by majority over the first ``vote_hops`` placed hops.
+
+    A single hop is not trusted on its own: a short hash can match a repeater
+    elsewhere while the real (unknown) one is near the sender, a heard location
+    can be wrong, and a sender can prepend a fake hop. A tie keeps the message
+    (``inside`` False). Hops with no located match, or with candidates both
+    inside and outside the circle, don't vote.
+    """
+    votes: list[PlacedHop] = []
     for index, hop in enumerate(hops):
         candidates = [c for c in located_by_hop.get(hop.lower(), []) if c.lat is not None]
         if not candidates:
@@ -83,13 +114,20 @@ def classify_path_origin(
             for c in candidates
         ]
         if all(inside) or not any(inside):
-            return PathOrigin(
-                hop_index=index,
-                hop=hop,
-                inside=all(inside),
-                repeater_names=tuple(c.name or c.public_key[:12] for c in candidates),
+            votes.append(
+                PlacedHop(
+                    hop_index=index,
+                    hop=hop,
+                    inside=all(inside),
+                    repeater_names=tuple(c.name or c.public_key[:12] for c in candidates),
+                )
             )
-    return None
+            if len(votes) >= vote_hops:
+                break
+    if not votes:
+        return None
+    inside_votes = sum(1 for v in votes if v.inside)
+    return PathOrigin(inside=inside_votes * 2 > len(votes), votes=tuple(votes))
 
 
 async def located_repeaters_for_hops(

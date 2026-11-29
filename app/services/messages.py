@@ -352,12 +352,12 @@ async def drop_by_geofence(
         received_at=received_at,
     )
     logger.info(
-        'Dropped channel message "%s" for %r: origin hop %d (%s = %s) is inside the geofence',
+        'Dropped channel message "%s" for %r: origin inside the geofence (%d of %d: %s)',
         truncate_for_log(text),
         _format_channel_log_target(channel_name, conversation_key),
-        origin.hop_index + 1,
-        origin.hop,
-        ", ".join(origin.repeater_names),
+        origin.inside_votes,
+        len(origin.votes),
+        origin.describe(),
     )
     return True
 
