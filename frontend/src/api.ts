@@ -2,6 +2,7 @@ import type {
   AppSettings,
   AppSettingsUpdate,
   BulkCreateHashtagChannelsResult,
+  ChannelFilters,
   MapRepeaterLocation,
   Channel,
   ChannelDetail,
@@ -242,6 +243,12 @@ export const api = {
     fetchJson<Contact>(`/contacts/${publicKey}/flood-scope-override`, {
       method: 'POST',
       body: JSON.stringify({ flood_scope_override: floodScopeOverride }),
+    }),
+
+  setChannelFilters: (key: string, filters: ChannelFilters) =>
+    fetchJson<Channel>(`/channels/${key}/filters`, {
+      method: 'POST',
+      body: JSON.stringify(filters),
     }),
 
   setChannelPathHashModeOverride: (key: string, pathHashModeOverride: number | null) =>

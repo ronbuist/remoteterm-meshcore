@@ -87,6 +87,19 @@ class ChannelPathHashModeOverrideRequest(BaseModel):
     )
 
 
+class ChannelFiltersRequest(BaseModel):
+    geofence: bool = Field(default=False, description="Apply the geofence filter to this channel")
+    replay_hours: int | None = Field(
+        default=None, ge=0, le=168, description="null = global default, 0 = off, N = hours"
+    )
+    age_minutes: int | None = Field(
+        default=None, ge=0, le=10080, description="null = global default, 0 = off, N = minutes"
+    )
+    malformed: bool | None = Field(
+        default=None, description="null = global default, false = off, true = on"
+    )
+
+
 def _derive_channel_identity(
     requested_name: str,
     request_key: str | None = None,
@@ -458,6 +471,35 @@ async def set_channel_path_hash_mode_override(
     if refreshed is None:
         raise HTTPException(status_code=500, detail="Channel disappeared after update")
 
+    broadcast_event("channel", refreshed.model_dump())
+    return refreshed
+
+
+@router.post("/{key}/filters", response_model=Channel)
+async def set_channel_filters(key: str, request: ChannelFiltersRequest) -> Channel:
+    """Set the per-channel spam filter overrides (geofence, replay, age, malformed)."""
+    channel = await ChannelRepository.get_by_key(key)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    await ChannelRepository.update_filters(
+        channel.key,
+        geofence=request.geofence,
+        replay_hours=request.replay_hours,
+        age_minutes=request.age_minutes,
+        malformed=request.malformed,
+    )
+    refreshed = await ChannelRepository.get_by_key(channel.key)
+    if refreshed is None:
+        raise HTTPException(status_code=500, detail="Channel disappeared after update")
+    logger.info(
+        "Channel filters for %s: geofence=%s replay=%s age=%s malformed=%s",
+        refreshed.name,
+        refreshed.filter_geofence,
+        refreshed.filter_replay_hours,
+        refreshed.filter_age_minutes,
+        refreshed.filter_malformed,
+    )
     broadcast_event("channel", refreshed.model_dump())
     return refreshed
 

@@ -133,8 +133,13 @@ class TestGeofenceUsesImportedLocations:
             geofence_lat=AMSTERDAM[0],
             geofence_lon=AMSTERDAM[1],
             geofence_radius_km=25,
-            geofence_channels=["Public"],
             map_import_enabled=True,
+        )
+        from app.repository import ChannelRepository
+
+        await ChannelRepository.upsert(key=CHANNEL_KEY, name="Public")
+        await ChannelRepository.update_filters(
+            CHANNEL_KEY, geofence=True, replay_hours=None, age_minutes=None, malformed=None
         )
         # Heard by our radio, but its advert carried no location.
         await ContactRepository.upsert(

@@ -278,11 +278,14 @@ async def find_channel_replay(
 ) -> int | None:
     """Return the id of the message an incoming channel message replays, if any.
 
-    Off unless ``replay_filter_hours`` is set. Sender names in channel messages
+    Off unless a replay window applies to this channel (global
+    ``replay_filter_hours`` or the channel's own). Sender names in channel messages
     are unsigned, so a replay can't be told apart by sender; it is matched on
     channel + exact text + a different sender timestamp within the window.
     """
-    hours = (await AppSettingsRepository.get()).replay_filter_hours or 0
+    from app.services.channel_filters import channel_filters
+
+    hours = (await channel_filters(conversation_key)).replay_hours
     if hours <= 0:
         return None
     original_id = await MessageRepository.find_channel_replay_original(
@@ -328,17 +331,19 @@ async def drop_by_basic_filters(
     re-run judges a message the same way. Invalid UTF-8 never gets here: the
     decoder rejects it.
     """
-    settings = await AppSettingsRepository.get()
+    from app.services.channel_filters import channel_filters
+
+    filters = await channel_filters(conversation_key)
     reason: str | None = None
     detail = ""
-    if settings.malformed_filter:
+    if filters.malformed:
         if not sender_timestamp:
             reason, detail = "malformed", "zero timestamp"
         elif abs(received_at - sender_timestamp) > MALFORMED_MAX_SKEW_SECONDS:
             reason, detail = "malformed", "timestamp more than a week off"
         elif not message_text.strip():
             reason, detail = "malformed", "no text"
-    limit = settings.message_age_limit_minutes or 0
+    limit = filters.age_minutes
     if reason is None and limit > 0 and sender_timestamp:
         skew = received_at - sender_timestamp
         if abs(skew) > limit * 60:

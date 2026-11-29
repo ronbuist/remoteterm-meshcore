@@ -46,6 +46,15 @@ ETTEN_LEUR = (51.5694, 4.6360)
 BREDA = (51.5726, 4.8182)
 
 
+async def _geofence_channel(key: str, name: str, *, on: bool = True) -> None:
+    from app.repository import ChannelRepository
+
+    await ChannelRepository.upsert(key=key, name=name, is_hashtag=name.startswith("#"))
+    await ChannelRepository.update_filters(
+        key, geofence=on, replay_hours=None, age_minutes=None, malformed=None
+    )
+
+
 async def _repeater(public_key: str, name: str, loc: tuple[float, float] | None) -> None:
     await ContactRepository.upsert(
         ContactUpsert(
@@ -101,9 +110,9 @@ class TestGeofenceFilter:
             geofence_lat=AMSTERDAM[0],
             geofence_lon=AMSTERDAM[1],
             geofence_radius_km=25,
-            geofence_channels=["public"],
             geofence_reply_window_minutes=30,
         )
+        await _geofence_channel(CHANNEL_KEY, "Public")
         await _repeater(AMS_KEY, "AMS-Diemen", DIEMEN)
         await _repeater(GRN_KEY, "GRN-Stad", GRONINGEN)
         await _repeater(UNLOCATED_KEY, "NoLocation", None)
@@ -285,9 +294,9 @@ class TestGeofenceFilter:
         assert msg_id is not None
 
     @pytest.mark.asyncio
-    async def test_channel_selected_by_key(self, test_db, captured_broadcasts):
+    async def test_channel_with_geofence_switched_on(self, test_db, captured_broadcasts):
         _, mock_broadcast = captured_broadcasts
-        await AppSettingsRepository.update(geofence_channels=[OTHER_CHANNEL_KEY.lower()])
+        await _geofence_channel(OTHER_CHANNEL_KEY, "#whatever")
         msg_id, _ = await _ingest(
             mock_broadcast,
             path="77581f",
@@ -354,7 +363,6 @@ class TestGeofenceSettings:
         settings = await AppSettingsRepository.get()
         assert settings.geofence_radius_km == 0
         assert settings.geofence_lat is None
-        assert settings.geofence_channels == []
         assert settings.geofence_reply_window_minutes == 10
 
     @pytest.mark.asyncio
@@ -368,13 +376,11 @@ class TestGeofenceSettings:
                 geofence_lat=52.37,
                 geofence_lon=4.9,
                 geofence_radius_km=20,
-                geofence_channels=[" Public ", "public", "", "#test"],
                 geofence_reply_window_minutes=15,
             )
         )
         assert result.geofence_lat == 52.37
         assert result.geofence_radius_km == 20
-        assert result.geofence_channels == ["Public", "#test"]
         assert result.geofence_reply_window_minutes == 15
 
         for bad in (
@@ -395,9 +401,9 @@ class TestFilteredCounts:
             geofence_lat=AMSTERDAM[0],
             geofence_lon=AMSTERDAM[1],
             geofence_radius_km=25,
-            geofence_channels=["Public"],
             replay_filter_hours=24,
         )
+        await _geofence_channel(CHANNEL_KEY, "Public")
         await _repeater(AMS_KEY, "AMS-Diemen", DIEMEN)
         await _repeater(GRN_KEY, "GRN-Stad", GRONINGEN)
 
@@ -410,13 +416,10 @@ class TestFilteredCounts:
     async def test_counts_each_hidden_message_once(self, test_db, captured_broadcasts):
         import time
 
-        from app.repository import ChannelRepository
         from app.routers.channels import get_channel_detail
 
         _, mock_broadcast = captured_broadcasts
         now = int(time.time())
-        await ChannelRepository.upsert(key=CHANNEL_KEY, name="Public", is_hashtag=False)
-
         # Geofenced spam, heard twice via different Amsterdam routes: one count.
         await _ingest(mock_broadcast, path="77581f", path_len=1, received_at=now, timestamp=now)
         await _ingest(mock_broadcast, path="7758ab", path_len=2, received_at=now + 1, timestamp=now)
@@ -438,3 +441,132 @@ class TestFilteredCounts:
         assert detail.filtered_counts.geofence.last_1h == 1
         assert detail.filtered_counts.replay.all_time == 1
         assert detail.message_counts.all_time == 1
+
+
+class TestPerChannelOverrides:
+    """Per-channel filter settings: geofence on/off, replay/age/malformed overrides."""
+
+    TEST_KEY = "9CD8FCF22A47333B591D96A2B848B73F"
+
+    @pytest.fixture(autouse=True)
+    async def _setup(self, test_db):
+        await AppSettingsRepository.update(
+            geofence_lat=AMSTERDAM[0],
+            geofence_lon=AMSTERDAM[1],
+            geofence_radius_km=25,
+            geofence_reply_window_minutes=0,
+            replay_filter_hours=24,
+            message_age_limit_minutes=60,
+            malformed_filter=True,
+        )
+        await _repeater(AMS_KEY, "AMS-Diemen", DIEMEN)
+
+    @pytest.fixture(autouse=True)
+    def _radio_name(self):
+        with patch("app.services.geofence._current_radio_name", return_value="TenBoer"):
+            yield
+
+    async def _set(self, **filters):
+        from app.repository import ChannelRepository
+
+        await ChannelRepository.upsert(key=self.TEST_KEY, name="#test", is_hashtag=True)
+        base = {"geofence": False, "replay_hours": None, "age_minutes": None, "malformed": None}
+        base.update(filters)
+        await ChannelRepository.update_filters(self.TEST_KEY, **base)
+
+    async def _send(self, mock_broadcast, *, text="Bob: test", ts=T0, received=T0, path="c25ff6"):
+        msg_id, _ = await _ingest(
+            mock_broadcast,
+            path=path,
+            path_len=1,
+            text=text,
+            sender="",
+            timestamp=ts,
+            received_at=received,
+            channel_key=self.TEST_KEY,
+            channel_name="#test",
+        )
+        return msg_id
+
+    @pytest.mark.asyncio
+    async def test_global_defaults_apply(self, test_db, captured_broadcasts):
+        _, mock_broadcast = captured_broadcasts
+        await self._set()
+        assert await self._send(mock_broadcast) is not None
+        # Repeat of the same text later: replay (global 24 h).
+        assert await self._send(mock_broadcast, ts=T0 + 600, received=T0 + 600) is None
+        # Unset clock: malformed (global on).
+        assert await self._send(mock_broadcast, text="New: hi", ts=1_000, received=T0) is None
+        # Geofence is off for this channel: Amsterdam origin passes.
+        assert await self._send(mock_broadcast, text="A: x", path="77581f") is not None
+
+    @pytest.mark.asyncio
+    async def test_channel_switches_filters_off(self, test_db, captured_broadcasts):
+        _, mock_broadcast = captured_broadcasts
+        await self._set(replay_hours=0, age_minutes=0, malformed=False)
+        assert await self._send(mock_broadcast) is not None
+        assert await self._send(mock_broadcast, ts=T0 + 600, received=T0 + 600) is not None
+        assert await self._send(mock_broadcast, text="New: hi", ts=1_000, received=T0) is not None
+
+    @pytest.mark.asyncio
+    async def test_channel_custom_values_and_geofence(self, test_db, captured_broadcasts):
+        _, mock_broadcast = captured_broadcasts
+        await self._set(geofence=True, replay_hours=1, age_minutes=5)
+        assert await self._send(mock_broadcast) is not None
+        # Replay window 1 h: a repeat after 2 h is a new message, after 10 min a replay.
+        assert await self._send(mock_broadcast, ts=T0 + 600, received=T0 + 600) is None
+        assert await self._send(mock_broadcast, ts=T0 + 7200, received=T0 + 7200) is not None
+        # Age 5 min.
+        assert await self._send(mock_broadcast, text="C: late", ts=T0 - 400, received=T0) is None
+        # Geofence on.
+        assert await self._send(mock_broadcast, text="A: x", path="77581f") is None
+
+    @pytest.mark.asyncio
+    async def test_router(self, test_db):
+        from fastapi import HTTPException
+        from pydantic import ValidationError
+
+        from app.repository import ChannelRepository
+        from app.routers.channels import ChannelFiltersRequest, set_channel_filters
+
+        await ChannelRepository.upsert(key=self.TEST_KEY, name="#test", is_hashtag=True)
+        with patch("app.routers.channels.broadcast_event") as mock_bc:
+            result = await set_channel_filters(
+                self.TEST_KEY.lower(),
+                ChannelFiltersRequest(geofence=True, replay_hours=0, malformed=False),
+            )
+        assert result.filter_geofence is True
+        assert result.filter_replay_hours == 0
+        assert result.filter_age_minutes is None
+        assert result.filter_malformed is False
+        assert mock_bc.call_args.args[0] == "channel"
+
+        with pytest.raises(HTTPException):
+            await set_channel_filters("00" * 16, ChannelFiltersRequest())
+        with pytest.raises(ValidationError):
+            ChannelFiltersRequest(age_minutes=10081)
+
+
+@pytest.mark.asyncio
+async def test_migration_moves_geofence_channel_list(test_db):
+    """Migration 076 turns the old global channel list into per-channel switches."""
+    import json
+
+    from app.migrations._076_channel_filter_overrides import migrate
+    from app.repository import ChannelRepository
+    from app.repository.channels import db
+
+    await ChannelRepository.upsert(key=CHANNEL_KEY, name="Public")
+    await ChannelRepository.upsert(key=OTHER_CHANNEL_KEY, name="#nl", is_hashtag=True)
+    await ChannelRepository.upsert(key="AB" * 16, name="#test", is_hashtag=True)
+    async with db.tx() as conn:
+        await conn.execute("UPDATE channels SET filter_geofence = NULL")
+        await conn.execute(
+            "UPDATE app_settings SET geofence_channels = ?",
+            (json.dumps(["public", OTHER_CHANNEL_KEY.lower()]),),
+        )
+        await migrate(conn)
+
+    assert (await ChannelRepository.get_by_key(CHANNEL_KEY)).filter_geofence is True
+    assert (await ChannelRepository.get_by_key(OTHER_CHANNEL_KEY)).filter_geofence is True
+    assert (await ChannelRepository.get_by_key("AB" * 16)).filter_geofence is False

@@ -4,6 +4,25 @@ from app.database import db
 from app.models import Channel
 
 
+def _row_to_channel(row) -> Channel:
+    malformed = row["filter_malformed"]
+    return Channel(
+        key=row["key"],
+        name=row["name"],
+        is_hashtag=bool(row["is_hashtag"]),
+        on_radio=bool(row["on_radio"]),
+        flood_scope_override=row["flood_scope_override"],
+        path_hash_mode_override=row["path_hash_mode_override"],
+        last_read_at=row["last_read_at"],
+        favorite=bool(row["favorite"]),
+        muted=bool(row["muted"]),
+        filter_geofence=bool(row["filter_geofence"]),
+        filter_replay_hours=row["filter_replay_hours"],
+        filter_age_minutes=row["filter_age_minutes"],
+        filter_malformed=None if malformed is None else bool(malformed),
+    )
+
+
 class ChannelRepository:
     @staticmethod
     async def upsert(key: str, name: str, is_hashtag: bool = False, on_radio: bool = False) -> None:
@@ -28,52 +47,29 @@ class ChannelRepository:
         async with db.readonly() as conn:
             async with conn.execute(
                 """
-                SELECT key, name, is_hashtag, on_radio, flood_scope_override, path_hash_mode_override, last_read_at, favorite, muted
+                SELECT key, name, is_hashtag, on_radio, flood_scope_override, path_hash_mode_override, last_read_at, favorite, muted,
+                       filter_geofence, filter_replay_hours, filter_age_minutes, filter_malformed
                 FROM channels
                 WHERE key = ?
                 """,
                 (key.upper(),),
             ) as cursor:
                 row = await cursor.fetchone()
-        if row:
-            return Channel(
-                key=row["key"],
-                name=row["name"],
-                is_hashtag=bool(row["is_hashtag"]),
-                on_radio=bool(row["on_radio"]),
-                flood_scope_override=row["flood_scope_override"],
-                path_hash_mode_override=row["path_hash_mode_override"],
-                last_read_at=row["last_read_at"],
-                favorite=bool(row["favorite"]),
-                muted=bool(row["muted"]),
-            )
-        return None
+        return _row_to_channel(row) if row else None
 
     @staticmethod
     async def get_all() -> list[Channel]:
         async with db.readonly() as conn:
             async with conn.execute(
                 """
-                SELECT key, name, is_hashtag, on_radio, flood_scope_override, path_hash_mode_override, last_read_at, favorite, muted
+                SELECT key, name, is_hashtag, on_radio, flood_scope_override, path_hash_mode_override, last_read_at, favorite, muted,
+                       filter_geofence, filter_replay_hours, filter_age_minutes, filter_malformed
                 FROM channels
                 ORDER BY name
                 """
             ) as cursor:
                 rows = await cursor.fetchall()
-        return [
-            Channel(
-                key=row["key"],
-                name=row["name"],
-                is_hashtag=bool(row["is_hashtag"]),
-                on_radio=bool(row["on_radio"]),
-                flood_scope_override=row["flood_scope_override"],
-                path_hash_mode_override=row["path_hash_mode_override"],
-                last_read_at=row["last_read_at"],
-                favorite=bool(row["favorite"]),
-                muted=bool(row["muted"]),
-            )
-            for row in rows
-        ]
+        return [_row_to_channel(row) for row in rows]
 
     @staticmethod
     async def set_favorite(key: str, value: bool) -> bool:
@@ -132,6 +128,30 @@ class ChannelRepository:
             ) as cursor:
                 rowcount = cursor.rowcount
         return rowcount > 0
+
+    @staticmethod
+    async def update_filters(
+        key: str,
+        *,
+        geofence: bool,
+        replay_hours: int | None,
+        age_minutes: int | None,
+        malformed: bool | None,
+    ) -> bool:
+        """Set the per-channel spam filter overrides. Returns True if the row exists."""
+        async with db.tx() as conn:
+            cursor = await conn.execute(
+                "UPDATE channels SET filter_geofence = ?, filter_replay_hours = ?, "
+                "filter_age_minutes = ?, filter_malformed = ? WHERE key = ?",
+                (
+                    1 if geofence else 0,
+                    replay_hours,
+                    age_minutes,
+                    None if malformed is None else (1 if malformed else 0),
+                    key.upper(),
+                ),
+            )
+            return cursor.rowcount > 0
 
     @staticmethod
     async def update_path_hash_mode_override(key: str, path_hash_mode_override: int | None) -> bool:

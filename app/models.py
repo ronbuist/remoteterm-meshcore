@@ -371,6 +371,21 @@ class Channel(BaseModel):
     last_read_at: int | None = None  # Server-side read state tracking
     favorite: bool = False
     muted: bool = False
+    filter_geofence: bool = Field(
+        default=False, description="Apply the geofence filter to this channel"
+    )
+    filter_replay_hours: int | None = Field(
+        default=None,
+        description="Replay filter window for this channel: null = global, 0 = off, N = hours",
+    )
+    filter_age_minutes: int | None = Field(
+        default=None,
+        description="Message age limit for this channel: null = global, 0 = off, N = minutes",
+    )
+    filter_malformed: bool | None = Field(
+        default=None,
+        description="Malformed filter for this channel: null = global, false = off, true = on",
+    )
 
 
 class ChannelMessageCounts(BaseModel):

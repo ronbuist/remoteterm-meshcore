@@ -515,9 +515,6 @@ describe('SettingsModal', () => {
     fireEvent.change(screen.getByLabelText('Centre latitude'), { target: { value: '52.37' } });
     fireEvent.change(screen.getByLabelText('Centre longitude'), { target: { value: '4.9' } });
     fireEvent.change(screen.getByLabelText('Radius (km, 0 = off)'), { target: { value: '20' } });
-    fireEvent.change(screen.getByLabelText('Channels (names or keys, comma-separated)'), {
-      target: { value: 'Public, #amsterdam' },
-    });
     fireEvent.change(screen.getByLabelText('Reply window'), { target: { value: '15' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Save Messaging Settings' })[0]);
 
@@ -526,7 +523,6 @@ describe('SettingsModal', () => {
         geofence_radius_km: 20,
         geofence_lat: 52.37,
         geofence_lon: 4.9,
-        geofence_channels: ['Public', '#amsterdam'],
         geofence_reply_window_minutes: 15,
       });
     });

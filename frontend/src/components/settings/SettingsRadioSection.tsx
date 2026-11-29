@@ -217,7 +217,6 @@ export function SettingsRadioSection({
   const [geofenceLat, setGeofenceLat] = useState('');
   const [geofenceLon, setGeofenceLon] = useState('');
   const [geofenceRadius, setGeofenceRadius] = useState('');
-  const [geofenceChannels, setGeofenceChannels] = useState('');
   const [geofenceReplyWindow, setGeofenceReplyWindow] = useState('');
   const [mapImportEnabled, setMapImportEnabled] = useState(false);
   const [mapImportRadius, setMapImportRadius] = useState('');
@@ -260,7 +259,6 @@ export function SettingsRadioSection({
     setGeofenceLat(appSettings.geofence_lat == null ? '' : String(appSettings.geofence_lat));
     setGeofenceLon(appSettings.geofence_lon == null ? '' : String(appSettings.geofence_lon));
     setGeofenceRadius(String(appSettings.geofence_radius_km ?? 0));
-    setGeofenceChannels((appSettings.geofence_channels ?? []).join(', '));
     setGeofenceReplyWindow(String(appSettings.geofence_reply_window_minutes ?? 10));
     setMapImportEnabled(appSettings.map_import_enabled ?? false);
     setMapImportRadius(String(appSettings.map_import_radius_km ?? 300));
@@ -539,16 +537,6 @@ export function SettingsRadioSection({
           return;
         }
         if (newLon !== appSettings.geofence_lon) update.geofence_lon = newLon;
-      }
-      const parsedGeofenceChannels = geofenceChannels
-        .split(/[\n,]/)
-        .map((c) => c.trim())
-        .filter((c) => c.length > 0);
-      if (
-        JSON.stringify(parsedGeofenceChannels) !==
-        JSON.stringify(appSettings.geofence_channels ?? [])
-      ) {
-        update.geofence_channels = parsedGeofenceChannels;
       }
       const newReplyWindow = Number(geofenceReplyWindow);
       if (
@@ -1518,7 +1506,8 @@ export function SettingsRadioSection({
           Drops an incoming channel message whose text exactly matches one already on that channel
           within this many hours but with a different timestamp, such as someone replaying old
           messages. Short common texts like &quot;ok&quot; from different people within the window
-          are dropped too. Your own messages and normal repeats are not affected.
+          are dropped too. Your own messages and normal repeats are not affected. This is the
+          default for all channels; the filter button in a channel's header can override it.
         </p>
       </div>
 
@@ -1541,7 +1530,8 @@ export function SettingsRadioSection({
           Hides channel messages whose send time is more than this far before or after the moment
           they were received: late replays of old messages, and spam stamped in the future to stay
           at the top. Nodes with a wrong clock are caught too, so start generous (60 minutes or
-          more).
+          more). This is the default for all channels; the filter button in a channel's header can
+          override it.
         </p>
         <div className="flex items-start gap-3">
           <Checkbox
@@ -1553,7 +1543,8 @@ export function SettingsRadioSection({
           <div className="space-y-1">
             <Label htmlFor="malformed-filter">Hide Malformed Channel Messages</Label>
             <p className="text-[0.8125rem] text-muted-foreground">
-              Messages with a zero timestamp, a timestamp more than a week off, or no text.
+              Messages with a zero timestamp, a timestamp more than a week off, or no text. This is
+              the default for all channels; the filter button in a channel's header can override it.
             </p>
           </div>
         </div>
@@ -1603,17 +1594,7 @@ export function SettingsRadioSection({
             />
           </div>
         </div>
-        <div className="space-y-1">
-          <Label htmlFor="geofence-channels" className="text-xs text-muted-foreground">
-            Channels (names or keys, comma-separated)
-          </Label>
-          <Input
-            id="geofence-channels"
-            placeholder="Public"
-            value={geofenceChannels}
-            onChange={(e) => setGeofenceChannels(e.target.value)}
-          />
-        </div>
+
         <div className="flex items-center gap-2">
           <Label htmlFor="geofence-reply-window" className="text-xs text-muted-foreground">
             Reply window
@@ -1631,7 +1612,8 @@ export function SettingsRadioSection({
           <span className="text-sm text-muted-foreground">minutes (0 = off)</span>
         </div>
         <p className="text-[0.8125rem] text-muted-foreground">
-          Drops an incoming message on these channels when most of the first three repeaters in its
+          Applies to the channels where you switch it on, with the filter button in the channel
+          header. There it drops an incoming message when most of the first three repeaters in its
           path that have a known location lie inside the circle. A short hop hash that matches
           repeaters both inside and outside is resolved by the neighbouring hops; if that fails, the
           first hop counts as inside when any match is inside. Repeaters without a location don't

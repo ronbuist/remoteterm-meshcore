@@ -1,10 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, ChevronsLeftRight, Globe2, Info, Route, Star, Trash2 } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  ChevronsLeftRight,
+  Filter,
+  Globe2,
+  Info,
+  Route,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import { toast } from './ui/sonner';
 import { DirectTraceIcon } from './DirectTraceIcon';
 import { ContactPathDiscoveryModal } from './ContactPathDiscoveryModal';
 import { FloodScopeOverrideModal } from './FloodScopeOverrideModal';
 import { ChannelPathHashModeOverrideModal } from './ChannelPathHashModeOverrideModal';
+import { ChannelFiltersModal } from './ChannelFiltersModal';
 import { handleKeyboardActivate } from '../utils/a11y';
 import { isPublicChannelKey } from '../utils/publicChannel';
 import { stripRegionScopePrefix, floodScopeOverrideLabel } from '../utils/regionScope';
@@ -75,6 +86,7 @@ export function ChatHeader({
   const [pathDiscoveryOpen, setPathDiscoveryOpen] = useState(false);
   const [channelOverrideOpen, setChannelOverrideOpen] = useState(false);
   const [pathHashModeOverrideOpen, setPathHashModeOverrideOpen] = useState(false);
+  const [channelFiltersOpen, setChannelFiltersOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const notifDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -130,6 +142,12 @@ export function ChatHeader({
     conversation.type === 'channel' &&
     onSetChannelPathHashModeOverride &&
     config?.path_hash_mode_supported;
+  const channelFiltersCustomised =
+    !!activeChannel &&
+    (activeChannel.filter_geofence === true ||
+      activeChannel.filter_replay_hours != null ||
+      activeChannel.filter_age_minutes != null ||
+      activeChannel.filter_malformed != null);
   const isPrivateChannel = conversation.type === 'channel' && !activeChannel?.is_hashtag;
   const activeContactIsRoomServer = activeContact?.type === CONTACT_TYPE_ROOM;
   const activeContactIsPrefixOnly = activeContact
@@ -475,6 +493,19 @@ export function ChatHeader({
             )}
           </button>
         )}
+        {conversation.type === 'channel' && activeChannel && (
+          <button
+            className="flex shrink-0 items-center gap-1 rounded px-1 py-1 text-lg leading-none transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setChannelFiltersOpen(true)}
+            title="Spam filters for this channel"
+            aria-label="Spam filters for this channel"
+          >
+            <Filter
+              className={`h-4 w-4 ${channelFiltersCustomised ? 'text-status-connected' : 'text-muted-foreground'}`}
+              aria-hidden="true"
+            />
+          </button>
+        )}
         {showPathHashModeOverride && (
           <button
             className="flex shrink-0 items-center gap-1 rounded px-1 py-1 text-lg leading-none transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -539,6 +570,13 @@ export function ChatHeader({
           kind={conversation.type === 'channel' ? 'channel' : 'contact'}
           currentOverride={activeFloodScopeOverride}
           onSetOverride={(value) => setFloodScopeOverride(conversation.id, value)}
+        />
+      )}
+      {conversation.type === 'channel' && activeChannel && (
+        <ChannelFiltersModal
+          open={channelFiltersOpen}
+          onClose={() => setChannelFiltersOpen(false)}
+          channel={activeChannel}
         />
       )}
       {showPathHashModeOverride && (

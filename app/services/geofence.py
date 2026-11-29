@@ -215,26 +215,21 @@ async def located_repeaters_for_hops(
 
 
 def geofence_active(settings: AppSettings) -> bool:
+    """Centre and radius set; which channels it applies to is per channel."""
     return (
         settings.geofence_radius_km > 0
         and settings.geofence_lat is not None
         and settings.geofence_lon is not None
-        and bool(settings.geofence_channels)
     )
 
 
 async def _channel_selected(
-    settings: AppSettings, conversation_key: str, channel_name: str | None
+    conversation_key: str, channel_name: str | None
 ) -> tuple[bool, str | None]:
-    if channel_name is None:
-        channel = await ChannelRepository.get_by_key(conversation_key)
-        channel_name = channel.name if channel else None
-    key = conversation_key.upper()
-    name = (channel_name or "").casefold()
-    for entry in settings.geofence_channels:
-        if entry.upper() == key or (name and entry.casefold() == name):
-            return True, channel_name
-    return False, channel_name
+    channel = await ChannelRepository.get_by_key(conversation_key)
+    if channel is None:
+        return False, channel_name
+    return channel.filter_geofence, channel_name or channel.name
 
 
 def _current_radio_name() -> str:
@@ -258,7 +253,7 @@ async def check_channel_geofence(
     if not geofence_active(settings) or not path:
         return None
 
-    selected, channel_name = await _channel_selected(settings, conversation_key, channel_name)
+    selected, channel_name = await _channel_selected(conversation_key, channel_name)
     if not selected:
         return None
 

@@ -258,6 +258,18 @@ export interface Channel {
   last_read_at: number | null;
   favorite: boolean;
   muted: boolean;
+  /** Per-channel spam filters: geofence on/off; others null = global default, 0/false = off */
+  filter_geofence?: boolean;
+  filter_replay_hours?: number | null;
+  filter_age_minutes?: number | null;
+  filter_malformed?: boolean | null;
+}
+
+export interface ChannelFilters {
+  geofence: boolean;
+  replay_hours: number | null;
+  age_minutes: number | null;
+  malformed: boolean | null;
 }
 
 export interface ChannelMessageCounts {

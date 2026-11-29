@@ -291,6 +291,7 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 - `DELETE /channels/{key}`
 - `POST /channels/{key}/flood-scope-override`
 - `POST /channels/{key}/path-hash-mode-override`
+- `POST /channels/{key}/filters` — per-channel spam filters: `geofence` (bool), `replay_hours`, `age_minutes` (null = global default, 0 = off, N = custom), `malformed` (null = global, false/true)
 - `POST /channels/{key}/mark-read`
 
 ### Messages
@@ -373,6 +374,7 @@ Main tables:
 - `contacts` (includes `first_seen` for contact age tracking and `direct_path_hash_mode` / `route_override_*` for DM routing)
 - `channels`
   Includes optional `flood_scope_override` for channel-specific regional sends and optional `path_hash_mode_override` for per-channel path hop width.
+  Also per-channel spam filter overrides (`filter_geofence`, `filter_replay_hours`, `filter_age_minutes`, `filter_malformed`), resolved against the global settings in `services/channel_filters.py`.
 - `messages` (includes `sender_name`, `sender_key` for per-contact channel message attribution)
 - `raw_packets`
 - `contact_advert_paths` (recent unique advertisement paths per contact, keyed by contact + path bytes + hop count)
@@ -409,7 +411,7 @@ Repository writes should prefer typed models such as `ContactUpsert` over ad hoc
 - `telemetry_interval_hours`
 - `send_gap_seconds`
 - `replay_filter_hours` (0 = off; incoming channel messages with the same channel + exact text as one received within N hours but a different sender timestamp are not stored; their raw packet is linked to the original)
-- `geofence_lat`, `geofence_lon`, `geofence_radius_km` (0 = off), `geofence_channels` (names or keys), `geofence_reply_window_minutes` (see `services/geofence.py`: an incoming channel message on a listed channel is not stored when a majority of the first three placed hops lie inside the circle (a hop is placed when all its located candidates are inside, or all outside; an ambiguous hop is resolved to the candidate nearest the closest hop with a single location, within 80 km and at least 2x nearer than the others; failing that, hop 1 votes inside if any candidate is inside, other ambiguous and unlocated hops don't vote; a tie keeps the message); `@[radio name]` mentions, messages within the reply window after our own post on that channel, and echoes of an already-stored message always pass; the raw packet stays undecrypted)
+- `geofence_lat`, `geofence_lon`, `geofence_radius_km` (0 = off), `geofence_channels` (legacy; migration 076 moved it to `channels.filter_geofence`, which now decides where the geofence applies), `geofence_reply_window_minutes` (see `services/geofence.py`: an incoming channel message on a listed channel is not stored when a majority of the first three placed hops lie inside the circle (a hop is placed when all its located candidates are inside, or all outside; an ambiguous hop is resolved to the candidate nearest the closest hop with a single location, within 80 km and at least 2x nearer than the others; failing that, hop 1 votes inside if any candidate is inside, other ambiguous and unlocated hops don't vote; a tie keeps the message); `@[radio name]` mentions, messages within the reply window after our own post on that channel, and echoes of an already-stored message always pass; the raw packet stays undecrypted)
 - `message_age_limit_minutes` (0 = off) and `malformed_filter` (see `drop_by_basic_filters` in `services/messages.py`: checked first, on both channel ingest paths; the sender timestamp is compared with `received_at`, so historical decryption judges by the original receive time; malformed = zero timestamp, more than a week off, or no text; invalid UTF-8 is already rejected by the decoder). Hidden messages are counted as `age` / `malformed` in `channel_filtered_messages`.
 - `map_import_enabled`, `map_import_radius_km`, `map_import_last_at`, `map_import_count` (see `services/map_import.py`: once a day, and on `POST /settings/map-import`, repeaters/room servers within the radius of the geofence centre and on our radio frequency are fetched from `map.meshcore.io/api/v1/nodes` into `map_repeater_locations`; that table only fills in hop locations for the geofence, never contacts, and heard-advert locations win)
 
