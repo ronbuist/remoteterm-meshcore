@@ -1211,6 +1211,30 @@ describe('SettingsFanoutSection', () => {
     expect(screen.getByText('meshcore/cccccccccccc/telemetry')).toBeInTheDocument();
   });
 
+  it('adds channel counters to the Home Assistant topic summary', async () => {
+    mockedApi.getChannels.mockResolvedValue([
+      {
+        key: 'C14F7B1E0416E4FA74F5F7B81A707B50',
+        name: '#nederland',
+        is_hashtag: true,
+        on_radio: false,
+        last_read_at: null,
+        favorite: false,
+        muted: false,
+      },
+    ]);
+
+    renderSection();
+    await openCreateIntegrationDialog();
+    selectCreateIntegration('Home Assistant MQTT Discovery');
+    confirmCreateIntegration();
+
+    fireEvent.click(await screen.findByLabelText('Channel counters for #nederland'));
+
+    expect(await screen.findByText('meshcore/ch_c14f7b1e0416/stats')).toBeInTheDocument();
+    expect(screen.getByText('Channel counters')).toBeInTheDocument();
+  });
+
   it('LetsMesh (US) preset pre-fills the expected broker defaults', async () => {
     const createdConfig: FanoutConfig = {
       id: 'comm-letsmesh-us',

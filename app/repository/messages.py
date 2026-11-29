@@ -1127,6 +1127,24 @@ class MessageRepository:
         return row["first_seen"] if row and row["first_seen"] is not None else None
 
     @staticmethod
+    async def get_channel_message_counts(conversation_key: str) -> dict[str, int]:
+        """All-time and last-hour stored message counts for one channel."""
+        import time as _time
+
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT COUNT(*) AS all_time, "
+                "SUM(CASE WHEN received_at >= ? THEN 1 ELSE 0 END) AS last_1h "
+                "FROM messages WHERE type = 'CHAN' AND conversation_key = ?",
+                (int(_time.time()) - 3600, conversation_key.upper()),
+            ) as cursor:
+                row = await cursor.fetchone()
+        return {
+            "all_time": (row["all_time"] or 0) if row else 0,
+            "last_1h": (row["last_1h"] or 0) if row else 0,
+        }
+
+    @staticmethod
     async def get_channel_stats(conversation_key: str) -> dict:
         """Get channel message statistics: time-windowed counts, first message, unique senders, top senders, path hash widths.
 

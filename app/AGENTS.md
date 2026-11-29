@@ -215,6 +215,7 @@ Both traffic buckets come from one 24h raw-packet scan (`_packet_shape_24h`) sha
 - The telemetry collection loop in `radio_sync.py` is unified: it iterates over both `tracked_telemetry_repeaters` and `tracked_telemetry_contacts`, dispatching to `_collect_repeater_telemetry` (type 2) or `_collect_contact_telemetry` (others). The daily check ceiling uses the combined count.
 - The 60-second radio stats sampling loop in `radio_stats.py` dispatches an enriched health snapshot (radio identity + full stats) to all fanout modules after each sample.
 - Community MQTT publishes raw packets only, but its derived `path` field for direct packets is emitted as comma-separated hop identifiers, not flat path bytes.
+- The Home Assistant MQTT module (`fanout/mqtt_ha.py`) can also expose `tracked_channels` (32-hex keys): per channel an HA device with message counts and replay/geofence-hidden counts (totals with `state_class: total_increasing`, plus last-hour values) on `{prefix}/ch_<key12>/stats`, published at most once a minute from the health tick.
 - See `app/fanout/AGENTS_fanout.md` for full architecture details and event payload shapes.
 
 ### Web Push notifications

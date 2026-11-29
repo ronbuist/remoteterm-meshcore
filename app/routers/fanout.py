@@ -371,6 +371,15 @@ def _validate_mqtt_ha_config(config: dict) -> None:
         value = config.get(field)
         if value is not None and not isinstance(value, list):
             raise HTTPException(status_code=400, detail=f"{field} must be a list of public keys")
+    channels = config.get("tracked_channels")
+    if channels is not None:
+        if not isinstance(channels, list) or not all(
+            isinstance(k, str) and len(k) == 32 for k in channels
+        ):
+            raise HTTPException(
+                status_code=400, detail="tracked_channels must be a list of 32-hex channel keys"
+            )
+        config["tracked_channels"] = list(dict.fromkeys(k.upper() for k in channels))
 
 
 def _enforce_scope(config_type: str, scope: dict) -> dict:

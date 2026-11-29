@@ -9,12 +9,15 @@ Entity types created:
   uptime, RSSI, SNR, airtime, packet counts)
 - Per tracked repeater: sensor entities for telemetry fields
 - Per tracked contact: device_tracker for GPS position
+- Per tracked channel: sensors for message counts and messages hidden by the
+  replay filter / geofence (totals for HA statistics, plus last-hour values)
 - Messages: event entity for scope-matched messages
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -559,6 +562,80 @@ def _message_event_discovery_config(
     return topic, cfg
 
 
+# ── Channel statistics ───────────────────────────────────────────────────
+
+_CHANNEL_SENSORS: list[dict[str, Any]] = [
+    {"field": "messages_total", "name": "Messages", "state_class": "total_increasing"},
+    {"field": "replay_hidden_total", "name": "Replays Hidden", "state_class": "total_increasing"},
+    {"field": "geofence_hidden_total", "name": "Geofenced", "state_class": "total_increasing"},
+    {"field": "messages_1h", "name": "Messages Last Hour", "state_class": "measurement"},
+    {"field": "replay_hidden_1h", "name": "Replays Hidden Last Hour", "state_class": "measurement"},
+    {"field": "geofence_hidden_1h", "name": "Geofenced Last Hour", "state_class": "measurement"},
+]
+
+CHANNEL_STATS_INTERVAL_SECONDS = 60
+
+
+def _channel_node_id(channel_key: str) -> str:
+    return f"ch_{channel_key[:12].lower()}"
+
+
+def _channel_stats_topic(prefix: str, channel_key: str) -> str:
+    return f"{prefix}/{_channel_node_id(channel_key)}/stats"
+
+
+def _channel_discovery_configs(
+    prefix: str, channel_key: str, channel_name: str, radio_key: str
+) -> list[tuple[str, dict]]:
+    """Build HA discovery configs for one tracked channel."""
+    nid = _channel_node_id(channel_key)
+    device: dict[str, Any] = {
+        "identifiers": [f"meshcore_{nid}"],
+        "name": f"MeshCore {channel_name}" if channel_name else f"MeshCore channel {nid}",
+        "manufacturer": "MeshCore",
+        "model": "Channel",
+        "via_device": f"meshcore_{_node_id(radio_key)}",
+    }
+    configs: list[tuple[str, dict]] = []
+    for sensor in _CHANNEL_SENSORS:
+        configs.append(
+            (
+                f"homeassistant/sensor/meshcore_{nid}/{sensor['field']}/config",
+                {
+                    "name": sensor["name"],
+                    "unique_id": f"meshcore_{nid}_{sensor['field']}",
+                    "device": device,
+                    "state_topic": _channel_stats_topic(prefix, channel_key),
+                    "value_template": "{{ value_json." + sensor["field"] + " }}",
+                    "state_class": sensor["state_class"],
+                    "unit_of_measurement": "messages",
+                    "icon": "mdi:message-text"
+                    if sensor["field"].startswith("messages")
+                    else "mdi:message-off",
+                    "expire_after": 300,
+                },
+            )
+        )
+    return configs
+
+
+async def _channel_stats_payload(channel_key: str) -> dict[str, int]:
+    from app.repository.messages import MessageRepository
+
+    counts = await MessageRepository.get_channel_message_counts(channel_key)
+    filtered = await MessageRepository.get_filtered_channel_counts(channel_key)
+    replay = filtered.get("replay", {})
+    geofence = filtered.get("geofence", {})
+    return {
+        "messages_total": counts["all_time"],
+        "messages_1h": counts["last_1h"],
+        "replay_hidden_total": replay.get("all_time", 0),
+        "replay_hidden_1h": replay.get("last_1h", 0),
+        "geofence_hidden_total": geofence.get("all_time", 0),
+        "geofence_hidden_1h": geofence.get("last_1h", 0),
+    }
+
+
 # ── Module class ──────────────────────────────────────────────────────────
 
 
@@ -584,6 +661,7 @@ class MqttHaModule(FanoutModule):
         self._discovery_topics: list[str] = []
         self._radio_key: str | None = None
         self._radio_name: str | None = None
+        self._channel_stats_at = 0.0
 
     @property
     def _prefix(self) -> str:
@@ -596,6 +674,10 @@ class MqttHaModule(FanoutModule):
     @property
     def _tracked_repeaters(self) -> list[str]:
         return self.config.get("tracked_repeaters") or []
+
+    @property
+    def _tracked_channels(self) -> list[str]:
+        return [k.upper() for k in (self.config.get("tracked_channels") or []) if k]
 
     # ── Lifecycle ──────────────────────────────────────────────────────
 
@@ -678,6 +760,13 @@ class MqttHaModule(FanoutModule):
                     (f"{self._prefix}/{_node_id(pub_key)}/telemetry", ct_payload)
                 )
 
+        # Tracked channels — message and filter counters
+        for channel_key in self._tracked_channels:
+            channel_name = await self._resolve_channel_name(channel_key)
+            configs.extend(
+                _channel_discovery_configs(self._prefix, channel_key, channel_name, self._radio_key)
+            )
+
         # Message event entity (namespaced to this radio)
         configs.append(_message_event_discovery_config(self._prefix, self._radio_key, radio_name))
 
@@ -709,12 +798,17 @@ class MqttHaModule(FanoutModule):
             await self._publisher.publish(topic, payload)
 
         logger.info(
-            "HA MQTT: published %d discovery configs (%d repeaters, %d contacts, %d cached telemetry states)",
+            "HA MQTT: published %d discovery configs (%d repeaters, %d contacts, %d channels, "
+            "%d cached telemetry states)",
             len(configs),
             len(self._tracked_repeaters),
             len(self._tracked_contacts),
+            len(self._tracked_channels),
             len(cached_repeater_states),
         )
+        # New channel entities: give them a value right away.
+        self._channel_stats_at = 0.0
+        await self._publish_channel_stats()
 
     async def _clear_retained_topics(self, topics: list[str]) -> None:
         """Publish empty retained payloads to remove entries from broker."""
@@ -743,6 +837,37 @@ class MqttHaModule(FanoutModule):
         except Exception:
             pass
         return pub_key[:12]
+
+    @staticmethod
+    async def _resolve_channel_name(channel_key: str) -> str:
+        try:
+            from app.repository.channels import ChannelRepository
+
+            channel = await ChannelRepository.get_by_key(channel_key)
+            if channel and channel.name:
+                return channel.name
+        except Exception:
+            pass
+        return ""
+
+    async def _publish_channel_stats(self) -> None:
+        """Publish counters for tracked channels, at most once a minute."""
+        if not self._tracked_channels or not self._radio_key or not self._publisher.connected:
+            return
+        now = time.monotonic()
+        if (
+            self._channel_stats_at
+            and now - self._channel_stats_at < CHANNEL_STATS_INTERVAL_SECONDS - 5
+        ):
+            return
+        self._channel_stats_at = now
+        for channel_key in self._tracked_channels:
+            try:
+                payload = await _channel_stats_payload(channel_key)
+            except Exception:
+                logger.warning("HA MQTT: channel stats for %s failed", channel_key, exc_info=True)
+                continue
+            await self._publisher.publish(_channel_stats_topic(self._prefix, channel_key), payload)
 
     @staticmethod
     async def _resolve_latest_telemetry(pub_key: str) -> dict | None:
@@ -838,6 +963,7 @@ class MqttHaModule(FanoutModule):
             payload["battery_volts"] = battery_mv / 1000.0
 
         await self._publisher.publish(f"{self._prefix}/{nid}/health", payload)
+        await self._publish_channel_stats()
 
     async def on_contact(self, data: dict) -> None:
         if not self._publisher.connected:

@@ -1040,3 +1040,100 @@ class TestMqttHaTelemetryWithLpp:
         assert payload["battery_volts"] == 4.1
         # No lpp keys
         assert not any(k.startswith("lpp_") for k in payload)
+
+
+# ---------------------------------------------------------------------------
+# Tracked channels: message and filter counters
+# ---------------------------------------------------------------------------
+
+
+class TestChannelStats:
+    CHANNEL_KEY = "C14F7B1E0416E4FA74F5F7B81A707B50"
+    RADIO_KEY = "ab" * 32
+
+    def test_discovery_configs(self):
+        from app.fanout.mqtt_ha import _channel_discovery_configs
+
+        configs = _channel_discovery_configs(
+            "meshcore", self.CHANNEL_KEY, "#nederland", self.RADIO_KEY
+        )
+        by_field = {topic.split("/")[-2]: cfg for topic, cfg in configs}
+        assert set(by_field) == {
+            "messages_total",
+            "replay_hidden_total",
+            "geofence_hidden_total",
+            "messages_1h",
+            "replay_hidden_1h",
+            "geofence_hidden_1h",
+        }
+        geo = by_field["geofence_hidden_total"]
+        assert geo["state_class"] == "total_increasing"
+        assert geo["state_topic"] == "meshcore/ch_c14f7b1e0416/stats"
+        assert geo["device"]["name"] == "MeshCore #nederland"
+        assert geo["device"]["via_device"] == f"meshcore_{_node_id(self.RADIO_KEY)}"
+        assert by_field["geofence_hidden_1h"]["state_class"] == "measurement"
+
+    @pytest.mark.asyncio
+    async def test_health_tick_publishes_channel_stats(self, test_db):
+        from app.repository import MessageRepository
+
+        now = __import__("time").time()
+        await MessageRepository.create(
+            msg_type="CHAN",
+            text="Bot: hello",
+            conversation_key=self.CHANNEL_KEY,
+            sender_timestamp=int(now),
+            received_at=int(now),
+        )
+        await MessageRepository.record_filtered_channel_message(
+            conversation_key=self.CHANNEL_KEY,
+            reason="geofence",
+            text="Spam: buy",
+            sender_timestamp=int(now),
+            received_at=int(now),
+        )
+
+        mod = MqttHaModule("test", _base_config(tracked_channels=[self.CHANNEL_KEY.lower()]))
+        mod._radio_key = self.RADIO_KEY
+        mod._radio_name = "TenBoer"
+        mod._publisher = MagicMock()
+        mod._publisher.connected = True
+        mod._publisher.publish = AsyncMock()
+
+        await mod.on_health({"public_key": self.RADIO_KEY, "name": "TenBoer", "connected": True})
+
+        stats = [
+            c.args[1]
+            for c in mod._publisher.publish.call_args_list
+            if c.args[0] == "meshcore/ch_c14f7b1e0416/stats"
+        ]
+        assert stats == [
+            {
+                "messages_total": 1,
+                "messages_1h": 1,
+                "replay_hidden_total": 0,
+                "replay_hidden_1h": 0,
+                "geofence_hidden_total": 1,
+                "geofence_hidden_1h": 1,
+            }
+        ]
+
+        # A second tick within the interval doesn't publish again.
+        mod._publisher.publish.reset_mock()
+        await mod.on_health({"public_key": self.RADIO_KEY, "name": "TenBoer", "connected": True})
+        assert not any(
+            c.args[0] == "meshcore/ch_c14f7b1e0416/stats"
+            for c in mod._publisher.publish.call_args_list
+        )
+
+    @pytest.mark.asyncio
+    async def test_router_validates_tracked_channels(self):
+        from fastapi import HTTPException
+
+        from app.routers.fanout import _validate_mqtt_ha_config
+
+        config = _base_config(tracked_channels=[self.CHANNEL_KEY.lower(), self.CHANNEL_KEY])
+        _validate_mqtt_ha_config(config)
+        assert config["tracked_channels"] == [self.CHANNEL_KEY]
+        with pytest.raises(HTTPException):
+            _validate_mqtt_ha_config(_base_config(tracked_channels=["public"]))

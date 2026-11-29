@@ -881,6 +881,7 @@ function MqttHaConfigEditor({
   onScopeChange: (scope: Record<string, unknown>) => void;
 }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [haChannels, setHaChannels] = useState<Channel[]>([]);
   const [trackedRepeaters, setTrackedRepeaters] = useState<string[]>([]);
   const [contactSearch, setContactSearch] = useState('');
   const [radioConfig, setRadioConfig] = useState<{ public_key: string; name: string } | null>(null);
@@ -908,7 +909,25 @@ function MqttHaConfigEditor({
       .getSettings()
       .then((s) => setTrackedRepeaters(s.tracked_telemetry_repeaters ?? []))
       .catch(console.error);
+
+    api.getChannels().then(setHaChannels).catch(console.error);
   }, []);
+
+  const trackedChannelsConfig = config.tracked_channels as string[] | undefined;
+  const selectedChannels = useMemo(
+    () => (trackedChannelsConfig || []).map((k) => k.toUpperCase()),
+    [trackedChannelsConfig]
+  );
+  const sortedHaChannels = useMemo(
+    () => [...haChannels].sort((a, b) => a.name.localeCompare(b.name)),
+    [haChannels]
+  );
+  const toggleTrackedChannel = (key: string) => {
+    const upper = key.toUpperCase();
+    const current = selectedChannels.filter((k) => k !== upper);
+    if (current.length === selectedChannels.length) current.push(upper);
+    onChange({ ...config, tracked_channels: current });
+  };
 
   const selectedContacts = (config.tracked_contacts as string[]) || [];
   const selectedRepeaters = (config.tracked_repeaters as string[]) || [];
@@ -952,7 +971,7 @@ function MqttHaConfigEditor({
 
   const topicSummary = useMemo(() => {
     const items: Array<{
-      kind: 'radio' | 'event' | 'repeater' | 'contact';
+      kind: 'radio' | 'event' | 'repeater' | 'contact' | 'channel';
       label: string;
       publicKey: string;
       nodeId: string;
@@ -988,6 +1007,18 @@ function MqttHaConfigEditor({
       });
     }
 
+    for (const key of selectedChannels) {
+      const channel = haChannels.find((c) => c.key.toUpperCase() === key);
+      const nodeId = `ch_${key.slice(0, 12).toLowerCase()}`;
+      items.push({
+        kind: 'channel',
+        label: channel?.name || key.slice(0, 12),
+        publicKey: key,
+        nodeId,
+        topics: [`${prefix}/${nodeId}/stats`],
+      });
+    }
+
     for (const contact of selectedContactDetails) {
       const nodeId = nodeIdForKey(contact.public_key);
       items.push({
@@ -1000,13 +1031,22 @@ function MqttHaConfigEditor({
     }
 
     return items;
-  }, [nodeIdForKey, prefix, radioConfig, selectedContactDetails, selectedRepeaterDetails]);
+  }, [
+    nodeIdForKey,
+    prefix,
+    radioConfig,
+    selectedContactDetails,
+    selectedRepeaterDetails,
+    haChannels,
+    selectedChannels,
+  ]);
 
   const kindLabel: Record<(typeof topicSummary)[number]['kind'], string> = {
     radio: 'Local radio state',
     event: 'Message events',
     repeater: 'Repeater telemetry',
     contact: 'Contact GPS',
+    channel: 'Channel counters',
   };
   const localRadioNodeId = radioConfig?.public_key
     ? nodeIdForKey(radioConfig.public_key)
@@ -1487,6 +1527,38 @@ function MqttHaConfigEditor({
                 <span className="truncate">{c.name || c.public_key.slice(0, 12)}</span>
                 <span className="text-[0.625rem] text-muted-foreground ml-auto font-mono">
                   {c.public_key.slice(0, 12)}
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Separator />
+
+      <div className="space-y-2">
+        <h3 className="text-base font-semibold tracking-tight">Channel Counters</h3>
+        <p className="text-[0.8125rem] text-muted-foreground">
+          Each selected channel becomes an HA device with message counts and the number of messages
+          hidden by the replay filter and the geofence: running totals (for HA statistics and
+          graphs) and last-hour values. Updated once a minute.
+        </p>
+        {sortedHaChannels.length === 0 ? (
+          <p className="text-[0.8125rem] text-muted-foreground italic">No channels yet.</p>
+        ) : (
+          <div className="max-h-40 overflow-y-auto space-y-1 rounded border border-border p-2">
+            {sortedHaChannels.map((c) => (
+              <label key={c.key} className="flex items-center gap-2 cursor-pointer text-sm">
+                <input
+                  type="checkbox"
+                  checked={selectedChannels.includes(c.key.toUpperCase())}
+                  onChange={() => toggleTrackedChannel(c.key)}
+                  className="h-3.5 w-3.5 rounded border-border"
+                  aria-label={`Channel counters for ${c.name}`}
+                />
+                <span className="truncate">{c.name}</span>
+                <span className="text-[0.625rem] text-muted-foreground ml-auto font-mono">
+                  {c.key.slice(0, 12).toLowerCase()}
                 </span>
               </label>
             ))}
