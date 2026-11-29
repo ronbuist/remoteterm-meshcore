@@ -1540,8 +1540,8 @@ function MqttHaConfigEditor({
         <h3 className="text-base font-semibold tracking-tight">Channel Counters</h3>
         <p className="text-[0.8125rem] text-muted-foreground">
           Each selected channel becomes an HA device with message counts and the number of messages
-          hidden by the replay filter and the geofence: running totals (for HA statistics and
-          graphs) and last-hour values. Updated once a minute.
+          hidden by the replay filter and the geofence (separately and together): running totals
+          (for HA statistics and graphs) and last-hour values. Updated once a minute.
         </p>
         {sortedHaChannels.length === 0 ? (
           <p className="text-[0.8125rem] text-muted-foreground italic">No channels yet.</p>

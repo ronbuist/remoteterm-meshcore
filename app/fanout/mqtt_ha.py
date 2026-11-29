@@ -10,7 +10,8 @@ Entity types created:
 - Per tracked repeater: sensor entities for telemetry fields
 - Per tracked contact: device_tracker for GPS position
 - Per tracked channel: sensors for message counts and messages hidden by the
-  replay filter / geofence (totals for HA statistics, plus last-hour values)
+  replay filter / geofence, and both together (totals for HA statistics, plus
+  last-hour values)
 - Messages: event entity for scope-matched messages
 """
 
@@ -568,9 +569,11 @@ _CHANNEL_SENSORS: list[dict[str, Any]] = [
     {"field": "messages_total", "name": "Messages", "state_class": "total_increasing"},
     {"field": "replay_hidden_total", "name": "Replays Hidden", "state_class": "total_increasing"},
     {"field": "geofence_hidden_total", "name": "Geofenced", "state_class": "total_increasing"},
+    {"field": "hidden_total", "name": "Hidden", "state_class": "total_increasing"},
     {"field": "messages_1h", "name": "Messages Last Hour", "state_class": "measurement"},
     {"field": "replay_hidden_1h", "name": "Replays Hidden Last Hour", "state_class": "measurement"},
     {"field": "geofence_hidden_1h", "name": "Geofenced Last Hour", "state_class": "measurement"},
+    {"field": "hidden_1h", "name": "Hidden Last Hour", "state_class": "measurement"},
 ]
 
 CHANNEL_STATS_INTERVAL_SECONDS = 60
@@ -626,7 +629,7 @@ async def _channel_stats_payload(channel_key: str) -> dict[str, int]:
     filtered = await MessageRepository.get_filtered_channel_counts(channel_key)
     replay = filtered.get("replay", {})
     geofence = filtered.get("geofence", {})
-    return {
+    payload = {
         "messages_total": counts["all_time"],
         "messages_1h": counts["last_1h"],
         "replay_hidden_total": replay.get("all_time", 0),
@@ -634,6 +637,9 @@ async def _channel_stats_payload(channel_key: str) -> dict[str, int]:
         "geofence_hidden_total": geofence.get("all_time", 0),
         "geofence_hidden_1h": geofence.get("last_1h", 0),
     }
+    payload["hidden_total"] = payload["replay_hidden_total"] + payload["geofence_hidden_total"]
+    payload["hidden_1h"] = payload["replay_hidden_1h"] + payload["geofence_hidden_1h"]
+    return payload
 
 
 # ── Module class ──────────────────────────────────────────────────────────

@@ -1062,9 +1062,11 @@ class TestChannelStats:
             "messages_total",
             "replay_hidden_total",
             "geofence_hidden_total",
+            "hidden_total",
             "messages_1h",
             "replay_hidden_1h",
             "geofence_hidden_1h",
+            "hidden_1h",
         }
         geo = by_field["geofence_hidden_total"]
         assert geo["state_class"] == "total_increasing"
@@ -1115,6 +1117,8 @@ class TestChannelStats:
                 "replay_hidden_1h": 0,
                 "geofence_hidden_total": 1,
                 "geofence_hidden_1h": 1,
+                "hidden_total": 1,
+                "hidden_1h": 1,
             }
         ]
 
