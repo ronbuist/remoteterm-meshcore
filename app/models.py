@@ -1148,7 +1148,7 @@ class AppSettings(BaseModel):
         ),
     )
     geofence_reply_window_minutes: int = Field(
-        default=30,
+        default=10,
         description=(
             "A geofenced message still comes through if it arrives within this many "
             "minutes after one of our own messages on that channel. Messages that "

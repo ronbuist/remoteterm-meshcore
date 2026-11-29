@@ -85,7 +85,7 @@ const baseSettings: AppSettings = {
   geofence_lon: null,
   geofence_radius_km: 0,
   geofence_channels: [],
-  geofence_reply_window_minutes: 30,
+  geofence_reply_window_minutes: 10,
   map_import_enabled: false,
   map_import_radius_km: 300,
   map_import_last_at: null,

@@ -257,7 +257,7 @@ export function SettingsRadioSection({
     setGeofenceLon(appSettings.geofence_lon == null ? '' : String(appSettings.geofence_lon));
     setGeofenceRadius(String(appSettings.geofence_radius_km ?? 0));
     setGeofenceChannels((appSettings.geofence_channels ?? []).join(', '));
-    setGeofenceReplyWindow(String(appSettings.geofence_reply_window_minutes ?? 30));
+    setGeofenceReplyWindow(String(appSettings.geofence_reply_window_minutes ?? 10));
     setMapImportEnabled(appSettings.map_import_enabled ?? false);
     setMapImportRadius(String(appSettings.map_import_radius_km ?? 300));
     setResendIgnoreRepeaters((appSettings.auto_resend_ignore_repeaters ?? []).join(', '));
@@ -534,7 +534,7 @@ export function SettingsRadioSection({
       const newReplyWindow = Number(geofenceReplyWindow);
       if (
         geofenceReplyWindow.trim() !== '' &&
-        newReplyWindow !== (appSettings.geofence_reply_window_minutes ?? 30)
+        newReplyWindow !== (appSettings.geofence_reply_window_minutes ?? 10)
       ) {
         if (!Number.isInteger(newReplyWindow) || newReplyWindow < 0 || newReplyWindow > 1440) {
           setFloodError('Reply window must be a whole number of minutes between 0 and 1440');

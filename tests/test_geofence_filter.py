@@ -261,7 +261,7 @@ class TestGeofenceSettings:
         assert settings.geofence_radius_km == 0
         assert settings.geofence_lat is None
         assert settings.geofence_channels == []
-        assert settings.geofence_reply_window_minutes == 30
+        assert settings.geofence_reply_window_minutes == 10
 
     @pytest.mark.asyncio
     async def test_router_update_and_validation(self, test_db):

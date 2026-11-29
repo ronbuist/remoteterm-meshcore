@@ -154,7 +154,7 @@ class AppSettingsRepository:
             geofence_radius_km=_number_column(row, "geofence_radius_km", float, 0.0),
             geofence_channels=_json_column(row, "geofence_channels", []),
             geofence_reply_window_minutes=_number_column(
-                row, "geofence_reply_window_minutes", int, 30
+                row, "geofence_reply_window_minutes", int, 10
             ),
             map_import_enabled=bool(_number_column(row, "map_import_enabled", int, 0)),
             map_import_radius_km=_number_column(row, "map_import_radius_km", float, 300.0),

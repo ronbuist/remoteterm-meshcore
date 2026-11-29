@@ -9,7 +9,7 @@ _COLUMNS = {
     "geofence_lon": "REAL DEFAULT NULL",
     "geofence_radius_km": "REAL DEFAULT 0",
     "geofence_channels": "TEXT DEFAULT '[]'",
-    "geofence_reply_window_minutes": "INTEGER DEFAULT 30",
+    "geofence_reply_window_minutes": "INTEGER DEFAULT 10",
 }
 
 
