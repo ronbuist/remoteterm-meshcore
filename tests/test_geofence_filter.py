@@ -570,3 +570,50 @@ async def test_migration_moves_geofence_channel_list(test_db):
     assert (await ChannelRepository.get_by_key(CHANNEL_KEY)).filter_geofence is True
     assert (await ChannelRepository.get_by_key(OTHER_CHANNEL_KEY)).filter_geofence is True
     assert (await ChannelRepository.get_by_key("AB" * 16)).filter_geofence is False
+
+
+class TestThreeByteFirstHop:
+    """A 3-byte hop 1 with a single located match decides on its own."""
+
+    @pytest.fixture(autouse=True)
+    async def _setup(self, test_db):
+        await AppSettingsRepository.update(
+            geofence_lat=AMSTERDAM[0],
+            geofence_lon=AMSTERDAM[1],
+            geofence_radius_km=15,
+            geofence_reply_window_minutes=0,
+        )
+        await _geofence_channel(CHANNEL_KEY, "Public")
+        for key, name, loc in (
+            ("9a318d" + "b1" * 29, "NL-AMS-SLOTERMEER", (52.3838, 4.8291)),
+            ("989aec" + "b2" * 29, "NL-HVS-PI6HVS", (52.2152, 5.1435)),
+            ("333643" + "b3" * 29, "Almere Centrum", (52.3760, 5.2190)),
+            ("bd252c" + "b4" * 29, "NL-BID-SGS", (52.4635, 5.7093)),
+        ):
+            await _repeater(key, name, loc)
+
+    @pytest.fixture(autouse=True)
+    def _radio_name(self):
+        with patch("app.services.geofence._current_radio_name", return_value="TenBoer"):
+            yield
+
+    @pytest.mark.asyncio
+    async def test_amsterdam_hop1_jumping_to_high_site_is_dropped(
+        self, test_db, captured_broadcasts
+    ):
+        """Spam of 30 Nov: Slotermeer, then Hilversum and Almere (both outside 15 km)."""
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="9a318d989aec333643bd252c", path_len=4)
+        assert msg_id is None
+
+    @pytest.mark.asyncio
+    async def test_outside_hop1_through_amsterdam_is_kept(self, test_db, captured_broadcasts):
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="333643" + "9a318d" * 2, path_len=3)
+        assert msg_id is not None
+
+    @pytest.mark.asyncio
+    async def test_two_byte_hop1_still_needs_majority(self, test_db, captured_broadcasts):
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="9a31989a3336", path_len=3)
+        assert msg_id is not None

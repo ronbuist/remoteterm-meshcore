@@ -16,7 +16,8 @@ The filter walks the path from the start and places each hop it can:
 - no located match -> the hop doesn't vote
 
 The first three voting hops decide by majority; a tie, or no voting hop at
-all, keeps the message. Locations come from adverts our
+all, keeps the message. Exception: a hop 1 with a 3-byte hash that matches
+exactly one located repeater decides on its own. Locations come from adverts our
 radio heard, plus (optionally) repeaters imported from the MeshCore map, see
 ``services/map_import.py``. Messages that @[mention] this
 radio always come through, and so does anything arriving within the reply
@@ -164,6 +165,19 @@ def classify_path_origin(
         [c for c in located_by_hop.get(hop.lower(), []) if c.lat is not None and c.lon is not None]
         for hop in hops
     ]
+    # A 3-byte (or longer) hop 1 that matches exactly one located repeater is
+    # the repeater that heard the sender directly, with practically no chance of
+    # a hash mix-up (1 in 16.7 million). It decides on its own: a sender in
+    # Amsterdam whose packet jumps straight to a high site outside the circle
+    # (Hilversum, Almere) would otherwise be outvoted. Shorter hashes can match
+    # the wrong repeater, so those still go to the majority vote.
+    if hops and len(hops[0]) >= 6 and len(per_hop[0]) == 1:
+        first = per_hop[0][0]
+        return PathOrigin(
+            inside=is_inside(first),
+            votes=(PlacedHop(0, hops[0], is_inside(first), names([first])),),
+        )
+
     votes: list[PlacedHop] = []
     for index, hop in enumerate(hops):
         candidates = per_hop[index]

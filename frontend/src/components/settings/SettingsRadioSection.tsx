@@ -1614,12 +1614,12 @@ export function SettingsRadioSection({
         <p className="text-[0.8125rem] text-muted-foreground">
           Applies to the channels where you switch it on, with the filter button in the channel
           header. There it drops an incoming message when most of the first three repeaters in its
-          path that have a known location lie inside the circle. A short hop hash that matches
-          repeaters both inside and outside is resolved by the neighbouring hops; if that fails, the
-          first hop counts as inside when any match is inside. Repeaters without a location don't
-          count. Messages that @-mention you always come through, as does anything arriving within
-          the reply window after your own message on that channel. Dropped packets stay in the
-          packet feed.
+          path that have a known location lie inside the circle (a first hop with a 3-byte hash and
+          a single match decides on its own). A short hop hash that matches repeaters both inside
+          and outside is resolved by the neighbouring hops; if that fails, the first hop counts as
+          inside when any match is inside. Repeaters without a location don't count. Messages that
+          @-mention you always come through, as does anything arriving within the reply window after
+          your own message on that channel. Dropped packets stay in the packet feed.
         </p>
       </div>
 
