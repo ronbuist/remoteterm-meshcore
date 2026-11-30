@@ -88,6 +88,7 @@ const baseSettings: AppSettings = {
   geofence_reply_window_minutes: 10,
   message_age_limit_minutes: 0,
   malformed_filter: false,
+  one_byte_filter: false,
   map_import_enabled: false,
   map_import_radius_km: 300,
   map_import_last_at: null,

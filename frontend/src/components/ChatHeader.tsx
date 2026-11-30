@@ -147,7 +147,8 @@ export function ChatHeader({
     (activeChannel.filter_geofence === true ||
       activeChannel.filter_replay_hours != null ||
       activeChannel.filter_age_minutes != null ||
-      activeChannel.filter_malformed != null);
+      activeChannel.filter_malformed != null ||
+      activeChannel.filter_one_byte != null);
   const isPrivateChannel = conversation.type === 'channel' && !activeChannel?.is_hashtag;
   const activeContactIsRoomServer = activeContact?.type === CONTACT_TYPE_ROOM;
   const activeContactIsPrefixOnly = activeContact

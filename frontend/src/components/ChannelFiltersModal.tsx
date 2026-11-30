@@ -72,6 +72,7 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
   const [ageMode, setAgeMode] = useState<Mode>('default');
   const [ageValue, setAgeValue] = useState('');
   const [malformed, setMalformed] = useState<'default' | 'on' | 'off'>('default');
+  const [oneByte, setOneByte] = useState<'default' | 'on' | 'off'>('default');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -86,12 +87,16 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
     setMalformed(
       channel.filter_malformed == null ? 'default' : channel.filter_malformed ? 'on' : 'off'
     );
+    setOneByte(
+      channel.filter_one_byte == null ? 'default' : channel.filter_one_byte ? 'on' : 'off'
+    );
     api.getSettings().then(setSettings).catch(console.error);
   }, [open, channel]);
 
   const globalReplay = settings?.replay_filter_hours ?? 0;
   const globalAge = settings?.message_age_limit_minutes ?? 0;
   const globalMalformed = settings?.malformed_filter ?? false;
+  const globalOneByte = settings?.one_byte_filter ?? false;
   const geofenceConfigured =
     !!settings &&
     settings.geofence_radius_km > 0 &&
@@ -121,6 +126,7 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
         replay_hours: replayHours,
         age_minutes: ageMinutes,
         malformed: malformed === 'default' ? null : malformed === 'on',
+        one_byte: oneByte === 'default' ? null : oneByte === 'on',
       });
       toast.success(`Filters saved for ${channel.name}`);
       onClose();
@@ -226,11 +232,25 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
               label="Malformed messages"
               value={malformed}
               options={[
-                { value: 'default', label: `Default (${globalMalformed ? 'on' : 'off'})` },
+                { value: 'default', label: `Default (${globalMalformed ? 'hide' : 'show'})` },
                 { value: 'on', label: 'Hide' },
                 { value: 'off', label: 'Show' },
               ]}
               onChange={setMalformed}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Messages with 1-byte paths</Label>
+            <Segmented
+              label="Messages with 1-byte paths"
+              value={oneByte}
+              options={[
+                { value: 'default', label: `Default (${globalOneByte ? 'hide' : 'show'})` },
+                { value: 'on', label: 'Hide' },
+                { value: 'off', label: 'Show' },
+              ]}
+              onChange={setOneByte}
             />
           </div>
 

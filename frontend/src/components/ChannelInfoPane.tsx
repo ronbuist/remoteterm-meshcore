@@ -232,7 +232,7 @@ export function ChannelInfoPane({
 function filteredTotal(detail: ChannelDetail): number {
   const counts = detail.filtered_counts;
   if (!counts) return 0;
-  return [counts.replay, counts.geofence, counts.age, counts.malformed].reduce(
+  return [counts.replay, counts.geofence, counts.age, counts.malformed, counts.one_byte].reduce(
     (sum, c) => sum + (c?.all_time ?? 0),
     0
   );
@@ -247,6 +247,8 @@ function FilteredCountsTable({ counts }: { counts: ChannelFilteredCounts }) {
   if (counts.age && counts.age.all_time > 0) rows.push({ label: 'Too old/new', c: counts.age });
   if (counts.malformed && counts.malformed.all_time > 0)
     rows.push({ label: 'Malformed', c: counts.malformed });
+  if (counts.one_byte && counts.one_byte.all_time > 0)
+    rows.push({ label: '1-byte path', c: counts.one_byte });
   return (
     <div className="mt-2.5">
       <span className="text-muted-foreground text-xs">Hidden by filters</span>

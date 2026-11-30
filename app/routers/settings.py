@@ -176,6 +176,10 @@ class AppSettingsUpdate(BaseModel):
         default=None,
         description="Hide channel messages with a bad timestamp or no text",
     )
+    one_byte_filter: bool | None = Field(
+        default=None,
+        description="Hide channel messages whose path uses 1-byte hop hashes",
+    )
     map_import_enabled: bool | None = Field(
         default=None,
         description="Import repeater locations from the MeshCore map once a day",
@@ -416,6 +420,8 @@ async def update_settings(update: AppSettingsUpdate) -> AppSettings:
         kwargs["message_age_limit_minutes"] = update.message_age_limit_minutes
     if update.malformed_filter is not None:
         kwargs["malformed_filter"] = update.malformed_filter
+    if update.one_byte_filter is not None:
+        kwargs["one_byte_filter"] = update.one_byte_filter
     if update.map_import_enabled is not None:
         kwargs["map_import_enabled"] = update.map_import_enabled
     if update.map_import_radius_km is not None:

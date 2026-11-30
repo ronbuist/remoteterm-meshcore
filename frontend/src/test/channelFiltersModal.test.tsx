@@ -30,6 +30,7 @@ const channel: Channel = {
   filter_replay_hours: null,
   filter_age_minutes: null,
   filter_malformed: null,
+  filter_one_byte: null,
 };
 
 describe('ChannelFiltersModal', () => {
@@ -39,6 +40,7 @@ describe('ChannelFiltersModal', () => {
       replay_filter_hours: 24,
       message_age_limit_minutes: 60,
       malformed_filter: true,
+      one_byte_filter: false,
       geofence_radius_km: 15,
       geofence_lat: 52.37,
       geofence_lon: 4.9,
@@ -50,7 +52,8 @@ describe('ChannelFiltersModal', () => {
     render(<ChannelFiltersModal open onClose={onClose} channel={channel} />);
 
     expect(await screen.findByRole('radio', { name: 'Default (24 h)' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Default (on)' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Default (hide)' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Default (show)' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('Geofence this channel'));
     fireEvent.click(
@@ -59,7 +62,10 @@ describe('ChannelFiltersModal', () => {
     const ageGroup = screen.getByRole('radiogroup', { name: 'Message age limit' });
     fireEvent.click(ageGroup.querySelectorAll('[role="radio"]')[2]); // custom
     fireEvent.change(screen.getByLabelText('Age limit in minutes'), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('radio', { name: 'Show' }));
+    const malformedGroup = screen.getByRole('radiogroup', { name: 'Malformed messages' });
+    fireEvent.click(malformedGroup.querySelectorAll('[role="radio"]')[2]); // show
+    const oneByteGroup = screen.getByRole('radiogroup', { name: 'Messages with 1-byte paths' });
+    fireEvent.click(oneByteGroup.querySelectorAll('[role="radio"]')[1]); // hide
     fireEvent.click(screen.getByRole('button', { name: 'Save filters for #test' }));
 
     await waitFor(() => {
@@ -68,6 +74,7 @@ describe('ChannelFiltersModal', () => {
         replay_hours: 0,
         age_minutes: 120,
         malformed: false,
+        one_byte: true,
       });
     });
     expect(onClose).toHaveBeenCalled();

@@ -579,6 +579,7 @@ _CHANNEL_SENSORS: list[dict[str, Any]] = [
     {"field": "geofence_hidden_total", "name": "Geofenced", "state_class": "total_increasing"},
     {"field": "age_hidden_total", "name": "Age Hidden", "state_class": "total_increasing"},
     {"field": "malformed_hidden_total", "name": "Malformed", "state_class": "total_increasing"},
+    {"field": "one_byte_hidden_total", "name": "1-Byte Hidden", "state_class": "total_increasing"},
     {"field": "hidden_total", "name": "Hidden", "state_class": "total_increasing"},
     {"field": "messages_1h", "name": "Messages Last Hour", "state_class": "measurement"},
     {"field": "replay_hidden_1h", "name": "Replays Hidden Last Hour", "state_class": "measurement"},
@@ -651,6 +652,7 @@ async def _channel_stats_payload(channel_key: str) -> dict[str, int]:
     malformed = filtered.get("malformed", {})
     payload["age_hidden_total"] = age.get("all_time", 0)
     payload["malformed_hidden_total"] = malformed.get("all_time", 0)
+    payload["one_byte_hidden_total"] = filtered.get("one_byte", {}).get("all_time", 0)
     payload["hidden_total"] = sum(c.get("all_time", 0) for c in filtered.values())
     payload["hidden_1h"] = sum(c.get("last_1h", 0) for c in filtered.values())
     return payload

@@ -214,6 +214,7 @@ export function SettingsRadioSection({
   const [replayFilterHours, setReplayFilterHours] = useState('');
   const [messageAgeLimit, setMessageAgeLimit] = useState('');
   const [malformedFilter, setMalformedFilter] = useState(false);
+  const [oneByteFilter, setOneByteFilter] = useState(false);
   const [geofenceLat, setGeofenceLat] = useState('');
   const [geofenceLon, setGeofenceLon] = useState('');
   const [geofenceRadius, setGeofenceRadius] = useState('');
@@ -256,6 +257,7 @@ export function SettingsRadioSection({
     setReplayFilterHours(String(appSettings.replay_filter_hours ?? 0));
     setMessageAgeLimit(String(appSettings.message_age_limit_minutes ?? 0));
     setMalformedFilter(appSettings.malformed_filter ?? false);
+    setOneByteFilter(appSettings.one_byte_filter ?? false);
     setGeofenceLat(appSettings.geofence_lat == null ? '' : String(appSettings.geofence_lat));
     setGeofenceLon(appSettings.geofence_lon == null ? '' : String(appSettings.geofence_lon));
     setGeofenceRadius(String(appSettings.geofence_radius_km ?? 0));
@@ -506,6 +508,9 @@ export function SettingsRadioSection({
       }
       if (malformedFilter !== (appSettings.malformed_filter ?? false)) {
         update.malformed_filter = malformedFilter;
+      }
+      if (oneByteFilter !== (appSettings.one_byte_filter ?? false)) {
+        update.one_byte_filter = oneByteFilter;
       }
 
       // Geofence: centre, radius (0 = off), channels and reply window.
@@ -1545,6 +1550,23 @@ export function SettingsRadioSection({
             <p className="text-[0.8125rem] text-muted-foreground">
               Messages with a zero timestamp, a timestamp more than a week off, or no text. This is
               the default for all channels; the filter button in a channel's header can override it.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="one-byte-filter"
+            checked={oneByteFilter}
+            onCheckedChange={(checked) => setOneByteFilter(checked === true)}
+            className="mt-0.5"
+          />
+          <div className="space-y-1">
+            <Label htmlFor="one-byte-filter">Hide Messages with 1-Byte Paths</Label>
+            <p className="text-[0.8125rem] text-muted-foreground">
+              Messages whose route uses 1-byte repeater hashes (old firmware or default settings).
+              Such paths are too short to tell repeaters apart, so the geofence can hardly judge
+              them. Direct messages without hops are not affected. This is the default for all
+              channels; the filter button in a channel&apos;s header can override it.
             </p>
           </div>
         </div>

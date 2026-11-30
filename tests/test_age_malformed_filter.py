@@ -109,3 +109,46 @@ async def test_settings_router(test_db):
     assert result.malformed_filter is True
     with pytest.raises(ValidationError):
         AppSettingsUpdate(message_age_limit_minutes=10081)
+
+
+@pytest.mark.asyncio
+async def test_one_byte_filter_global_and_per_channel(test_db, captured_broadcasts):
+    from app.repository import ChannelRepository
+
+    _, mock_broadcast = captured_broadcasts
+
+    async def send(text: str, path: str, path_len: int):
+        from app.packet_processor import create_message_from_decrypted
+
+        packet_id, _ = await RawPacketRepository.create(f"pkt-{text}".encode(), T0)
+        with patch("app.packet_processor.broadcast_event", mock_broadcast):
+            return await create_message_from_decrypted(
+                packet_id=packet_id,
+                channel_key=CHANNEL_KEY,
+                sender="Bob",
+                message_text=text,
+                timestamp=T0,
+                received_at=T0,
+                path=path,
+                path_len=path_len,
+                channel_name="Public",
+            )
+
+    assert await send("off by default", "ab", 1) is not None
+
+    await AppSettingsRepository.update(one_byte_filter=True)
+    assert await send("one byte", "abcd", 2) is None
+    assert await send("two bytes", "abcd", 1) is not None
+    assert await send("direct", "", 0) is not None
+    assert (await _counts())["one_byte"]["all_time"] == 1
+
+    await ChannelRepository.upsert(key=CHANNEL_KEY, name="Public")
+    await ChannelRepository.update_filters(
+        CHANNEL_KEY,
+        geofence=False,
+        replay_hours=None,
+        age_minutes=None,
+        malformed=None,
+        one_byte=False,
+    )
+    assert await send("shown on this channel", "ab", 1) is not None

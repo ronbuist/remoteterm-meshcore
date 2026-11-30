@@ -323,8 +323,10 @@ async def drop_by_basic_filters(
     message_text: str,
     sender_timestamp: int | None,
     received_at: int,
+    path: str | None = None,
+    path_len: int | None = None,
 ) -> bool:
-    """Malformed and message-age checks for an incoming channel message.
+    """Malformed, 1-byte-path and message-age checks for an incoming channel message.
 
     Both compare the sender timestamp with ``received_at`` (the time we heard
     the packet; for historical decryption the original receive time), so a
@@ -343,6 +345,15 @@ async def drop_by_basic_filters(
             reason, detail = "malformed", "timestamp more than a week off"
         elif not message_text.strip():
             reason, detail = "malformed", "no text"
+    if (
+        reason is None
+        and filters.one_byte
+        and path
+        and path_len
+        and path_len > 0
+        and len(path) == 2 * path_len
+    ):
+        reason, detail = "one_byte", f"{path_len} hops with 1-byte hashes"
     limit = filters.age_minutes
     if reason is None and limit > 0 and sender_timestamp:
         skew = received_at - sender_timestamp
@@ -458,6 +469,8 @@ async def create_message_from_decrypted(
         message_text=message_text,
         sender_timestamp=timestamp,
         received_at=received,
+        path=path,
+        path_len=path_len,
     ):
         return None
 

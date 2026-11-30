@@ -5,7 +5,8 @@ Each channel can override the global filter settings (``channels.filter_*``):
 - geofence: on for this channel or not (centre and radius stay global)
 - replay window (hours), message age limit (minutes): null = global default,
   0 = off, N = custom value
-- malformed filter: null = global default, or explicitly on / off
+- malformed filter and 1-byte path filter: null = global default, or
+  explicitly on / off
 """
 
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ class ChannelFilters:
     replay_hours: int
     age_minutes: int
     malformed: bool
+    one_byte: bool
 
 
 def resolve_channel_filters(settings: AppSettings, channel: Channel | None) -> ChannelFilters:
@@ -29,6 +31,7 @@ def resolve_channel_filters(settings: AppSettings, channel: Channel | None) -> C
             replay_hours=settings.replay_filter_hours or 0,
             age_minutes=settings.message_age_limit_minutes or 0,
             malformed=bool(settings.malformed_filter),
+            one_byte=bool(settings.one_byte_filter),
         )
     return ChannelFilters(
         geofence=channel.filter_geofence,
@@ -46,6 +49,11 @@ def resolve_channel_filters(settings: AppSettings, channel: Channel | None) -> C
             bool(settings.malformed_filter)
             if channel.filter_malformed is None
             else channel.filter_malformed
+        ),
+        one_byte=(
+            bool(settings.one_byte_filter)
+            if channel.filter_one_byte is None
+            else channel.filter_one_byte
         ),
     )
 

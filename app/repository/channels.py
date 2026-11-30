@@ -20,6 +20,7 @@ def _row_to_channel(row) -> Channel:
         filter_replay_hours=row["filter_replay_hours"],
         filter_age_minutes=row["filter_age_minutes"],
         filter_malformed=None if malformed is None else bool(malformed),
+        filter_one_byte=None if row["filter_one_byte"] is None else bool(row["filter_one_byte"]),
     )
 
 
@@ -48,7 +49,7 @@ class ChannelRepository:
             async with conn.execute(
                 """
                 SELECT key, name, is_hashtag, on_radio, flood_scope_override, path_hash_mode_override, last_read_at, favorite, muted,
-                       filter_geofence, filter_replay_hours, filter_age_minutes, filter_malformed
+                       filter_geofence, filter_replay_hours, filter_age_minutes, filter_malformed, filter_one_byte
                 FROM channels
                 WHERE key = ?
                 """,
@@ -63,7 +64,7 @@ class ChannelRepository:
             async with conn.execute(
                 """
                 SELECT key, name, is_hashtag, on_radio, flood_scope_override, path_hash_mode_override, last_read_at, favorite, muted,
-                       filter_geofence, filter_replay_hours, filter_age_minutes, filter_malformed
+                       filter_geofence, filter_replay_hours, filter_age_minutes, filter_malformed, filter_one_byte
                 FROM channels
                 ORDER BY name
                 """
@@ -137,17 +138,19 @@ class ChannelRepository:
         replay_hours: int | None,
         age_minutes: int | None,
         malformed: bool | None,
+        one_byte: bool | None = None,
     ) -> bool:
         """Set the per-channel spam filter overrides. Returns True if the row exists."""
         async with db.tx() as conn:
             cursor = await conn.execute(
                 "UPDATE channels SET filter_geofence = ?, filter_replay_hours = ?, "
-                "filter_age_minutes = ?, filter_malformed = ? WHERE key = ?",
+                "filter_age_minutes = ?, filter_malformed = ?, filter_one_byte = ? WHERE key = ?",
                 (
                     1 if geofence else 0,
                     replay_hours,
                     age_minutes,
                     None if malformed is None else (1 if malformed else 0),
+                    None if one_byte is None else (1 if one_byte else 0),
                     key.upper(),
                 ),
             )

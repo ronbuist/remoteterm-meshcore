@@ -386,6 +386,10 @@ class Channel(BaseModel):
         default=None,
         description="Malformed filter for this channel: null = global, false = off, true = on",
     )
+    filter_one_byte: bool | None = Field(
+        default=None,
+        description="1-byte path filter for this channel: null = global, false = off, true = on",
+    )
 
 
 class ChannelMessageCounts(BaseModel):
@@ -425,6 +429,7 @@ class ChannelFilteredCounts(BaseModel):
     geofence: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
     age: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
     malformed: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
+    one_byte: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
 
 
 class ChannelDetail(BaseModel):
@@ -1185,6 +1190,13 @@ class AppSettings(BaseModel):
         description=(
             "Hide incoming channel messages with a zero sender timestamp, a timestamp "
             "more than a week off, or no text"
+        ),
+    )
+    one_byte_filter: bool = Field(
+        default=False,
+        description=(
+            "Hide incoming channel messages whose path uses 1-byte hop hashes "
+            "(old firmware or default settings; too short to tell repeaters apart)"
         ),
     )
     map_import_enabled: bool = Field(
