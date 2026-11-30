@@ -191,8 +191,19 @@ class TestGeofenceFilter:
         self, test_db, captured_broadcasts
     ):
         _, mock_broadcast = captured_broadcasts
-        msg_id, _ = await _ingest(mock_broadcast, path="abee", path_len=2)
+        await _repeater("abcd" + "c1" * 30, "Ambig2-In", DIEMEN)
+        await _repeater("abcd" + "c2" * 30, "Ambig2-Out", GRONINGEN)
+        msg_id, _ = await _ingest(mock_broadcast, path="abcdeeee", path_len=2)
         assert msg_id is None
+
+    @pytest.mark.asyncio
+    async def test_ambiguous_one_byte_first_hop_does_not_count_inside(
+        self, test_db, captured_broadcasts
+    ):
+        """1-byte: a chance match in Amsterdam is far too likely to count."""
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="abee", path_len=2)
+        assert msg_id is not None
 
     @pytest.mark.asyncio
     async def test_ambiguous_hops_resolved_by_neighbours(self, test_db, captured_broadcasts):

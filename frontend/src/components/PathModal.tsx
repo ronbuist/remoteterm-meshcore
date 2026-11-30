@@ -5,6 +5,7 @@ import { Button } from './ui/button';
 import {
   resolvePath,
   mergeImportedRepeaterLocations,
+  inferPathHashMode,
   parsePathHops,
   calculateDistance,
   isValidLocation,
@@ -69,7 +70,15 @@ export function PathModal({
   const resolvedPaths = hasPaths
     ? paths.map((p) => ({
         ...p,
-        resolved: resolvePath(p.path, senderInfo, routeContacts, config, p.path_len),
+        resolved: resolvePath(
+          p.path,
+          senderInfo,
+          // A 1-byte hop hash matches several imported map repeaters per hop, which
+          // fills the map with noise: only use the import for 2- and 3-byte paths.
+          inferPathHashMode(p.path, p.path_len) === 0 ? contacts : routeContacts,
+          config,
+          p.path_len
+        ),
       }))
     : [];
 

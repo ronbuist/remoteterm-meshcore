@@ -12,7 +12,8 @@ The filter walks the path from the start and places each hop it can:
 - every match outside the circle -> the hop votes "outside"
 - matches both inside and outside -> resolved by the neighbouring hops (the
   candidate near the closest hop with a single known location); failing that,
-  hop 1 votes "inside" if any candidate is inside, other hops don't vote
+  a 2- or 3-byte hop 1 votes "inside" if any candidate is inside, other hops
+  don't vote
 - no located match -> the hop doesn't vote
 
 The first three voting hops decide by majority; a tie, or no voting hop at
@@ -191,7 +192,9 @@ def classify_path_origin(
             chosen = _resolve_by_neighbours(index, candidates, per_hop)
             if chosen is not None:
                 placed = PlacedHop(index, hop, is_inside(chosen), names([chosen]))
-            elif index == 0:
+            elif index == 0 and len(hop) >= 4:
+                # Not for 1-byte hashes: with hundreds of known repeaters one of the
+                # candidates lies inside the circle by chance far too often.
                 placed = PlacedHop(
                     index,
                     hop,
@@ -274,7 +277,11 @@ async def check_channel_geofence(
     hops = path_hops(path, path_len)
     if not hops:
         return None
-    located = await located_repeaters_for_hops(hops, use_map=settings.map_import_enabled)
+    # The map import adds hundreds of repeaters; matched against 1-byte hashes that
+    # only produces noise (about six candidates per hop), so use it for 2- and
+    # 3-byte paths only.
+    use_map = settings.map_import_enabled and len(hops[0]) >= 4
+    located = await located_repeaters_for_hops(hops, use_map=use_map)
     origin = classify_path_origin(
         hops,
         located,

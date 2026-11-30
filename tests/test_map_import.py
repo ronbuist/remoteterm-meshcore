@@ -213,3 +213,42 @@ class TestLocationsEndpoint:
         assert [(r.public_key, r.name, r.lat) for r in result] == [
             (AMS_KEY, "AMS (map)", DIEMEN[0])
         ]
+
+
+@pytest.mark.asyncio
+async def test_one_byte_paths_do_not_use_the_map_import(test_db, captured_broadcasts):
+    """Against hundreds of imported repeaters a 1-byte hash is noise."""
+    from app.packet_processor import create_message_from_decrypted
+    from app.repository import ChannelRepository
+
+    _, mock_broadcast = captured_broadcasts
+    await AppSettingsRepository.update(
+        geofence_lat=AMSTERDAM[0],
+        geofence_lon=AMSTERDAM[1],
+        geofence_radius_km=25,
+        map_import_enabled=True,
+    )
+    await ChannelRepository.upsert(key=CHANNEL_KEY, name="Public")
+    await ChannelRepository.update_filters(
+        CHANNEL_KEY, geofence=True, replay_hours=None, age_minutes=None, malformed=None
+    )
+    await MapRepeaterLocationRepository.replace_all(
+        [(AMS_KEY, "AMS (map)", 2, DIEMEN[0], DIEMEN[1], T0)]
+    )
+    packet_id, _ = await RawPacketRepository.create(b"pkt-1byte", T0)
+    with (
+        patch("app.packet_processor.broadcast_event", mock_broadcast),
+        patch("app.services.geofence._current_radio_name", return_value="TenBoer"),
+    ):
+        msg_id = await create_message_from_decrypted(
+            packet_id=packet_id,
+            channel_key=CHANNEL_KEY,
+            sender="Someone",
+            message_text="hi",
+            timestamp=T0,
+            received_at=T0,
+            path="77",
+            path_len=1,
+            channel_name="Public",
+        )
+    assert msg_id is not None

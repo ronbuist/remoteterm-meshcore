@@ -54,7 +54,7 @@ function normalizePathHashMode(mode: number | null | undefined): number | null {
   return mode;
 }
 
-function inferPathHashMode(
+export function inferPathHashMode(
   path: string | null | undefined,
   hopCount?: number | null
 ): number | null {

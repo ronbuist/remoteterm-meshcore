@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  inferPathHashMode,
   mergeImportedRepeaterLocations,
   parsePathHops,
   extractPacketPayloadHex,
@@ -927,5 +928,13 @@ describe('mergeImportedRepeaterLocations', () => {
       1
     );
     expect(resolved.hops[0].matches[0]).toMatchObject({ name: 'MapOnly (map)', lat: 52.5 });
+  });
+});
+
+describe('inferPathHashMode', () => {
+  it('derives the hop width from path bytes and hop count', () => {
+    expect(inferPathHashMode('ab12cd', 3)).toBe(0);
+    expect(inferPathHashMode('ab12cd34', 2)).toBe(1);
+    expect(inferPathHashMode('ab12cd34ef56', 2)).toBe(2);
   });
 });
