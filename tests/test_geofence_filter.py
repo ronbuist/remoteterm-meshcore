@@ -628,3 +628,54 @@ class TestThreeByteFirstHop:
         _, mock_broadcast = captured_broadcasts
         msg_id, _ = await _ingest(mock_broadcast, path="9a31989a3336", path_len=3)
         assert msg_id is not None
+
+
+class TestRepeatedHashes:
+    """A hash that occurs more than once in a path is left out of the decision."""
+
+    @pytest.fixture(autouse=True)
+    async def _setup(self, test_db):
+        await AppSettingsRepository.update(
+            geofence_lat=AMSTERDAM[0],
+            geofence_lon=AMSTERDAM[1],
+            geofence_radius_km=15,
+            geofence_reply_window_minutes=0,
+        )
+        await _geofence_channel(CHANNEL_KEY, "Public")
+        for key, name, loc in (
+            ("b133" + "d1" * 30, "GM Solar Repeater", (51.8970, 4.6833)),
+            ("238f" + "d2" * 30, "NL-AMS-Gyroscoopweg", (52.4004, 4.8400)),
+            ("a303" + "d3" * 30, "NL-AMS-FSM-01", (52.3701, 4.9247)),
+            ("8888" + "d4" * 30, "Ams Zuidas", (52.3367, 4.8737)),
+            ("8888" + "d5" * 30, "NL-EHV-RP-Tube", (51.4221, 5.4763)),
+            ("989a" + "d6" * 30, "NL-HVS-PI6HVS", (52.2152, 5.1435)),
+            ("3336" + "d7" * 30, "Almere Centrum", (52.3760, 5.2190)),
+        ):
+            await _repeater(key, name, loc)
+
+    @pytest.fixture(autouse=True)
+    def _radio_name(self):
+        with patch("app.services.geofence._current_radio_name", return_value="TenBoer"):
+            yield
+
+    @pytest.mark.asyncio
+    async def test_spam_route_of_30_nov_is_dropped(self, test_db, captured_broadcasts):
+        """B133 -> Gyroscoopweg -> B133 -> FSM-01 -> 8888 -> ... -> Hilversum -> Almere."""
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(mock_broadcast, path="b133238fb133a3038888989a3336", path_len=7)
+        assert msg_id is None
+
+    @pytest.mark.asyncio
+    async def test_repeated_three_byte_hop1_does_not_decide_alone(self):
+        from app.models import Contact
+
+        outside = Contact(public_key="aabbcc" + "00" * 29, name="Far", type=2, lat=53.2, lon=6.5)
+        inside = Contact(public_key="ddeeff" + "00" * 29, name="Ams", type=2, lat=52.36, lon=4.9)
+        origin = classify_path_origin(
+            ["aabbcc", "ddeeff", "aabbcc"],
+            {"aabbcc": [outside], "ddeeff": [inside]},
+            *AMSTERDAM,
+            15,
+        )
+        assert origin is not None and origin.inside
+        assert [v.hop for v in origin.votes] == ["ddeeff"]

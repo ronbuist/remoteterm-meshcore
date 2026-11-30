@@ -15,6 +15,7 @@ The filter walks the path from the start and places each hop it can:
   a 2- or 3-byte hop 1 votes "inside" if any candidate is inside, other hops
   don't vote
 - no located match -> the hop doesn't vote
+- a hash that occurs more than once in the path -> treated as unknown everywhere
 
 The first three voting hops decide by majority; a tie, or no voting hop at
 all, keeps the message. Exception: a hop 1 with a 3-byte hash that matches
@@ -32,6 +33,7 @@ for that (yet); see the work brief for the plausibility-check idea.
 
 import logging
 import math
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -162,8 +164,19 @@ def classify_path_origin(
     def names(cs: list[Contact]) -> tuple[str, ...]:
         return tuple(c.name or c.public_key[:12] for c in cs)
 
+    # A hash that occurs more than once can't be a normal flood path (a repeater
+    # forwards a packet only once): seen in spam whose path started B133 -> ... ->
+    # B133. Treat every occurrence as unknown, so it neither votes, decides as
+    # hop 1, nor serves as a neighbour for resolving an ambiguous hop.
+    counts = Counter(hop.lower() for hop in hops)
     per_hop = [
-        [c for c in located_by_hop.get(hop.lower(), []) if c.lat is not None and c.lon is not None]
+        []
+        if counts[hop.lower()] > 1
+        else [
+            c
+            for c in located_by_hop.get(hop.lower(), [])
+            if c.lat is not None and c.lon is not None
+        ]
         for hop in hops
     ]
     # A 3-byte (or longer) hop 1 that matches exactly one located repeater is
