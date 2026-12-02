@@ -14,6 +14,7 @@ import { Label } from './ui/label';
 import { Checkbox } from './ui/checkbox';
 import { Button } from './ui/button';
 import { toast } from './ui/sonner';
+import { parseMeshcoreContactLink } from '../utils/meshcoreContactLink';
 
 type Tab = 'new-contact' | 'new-channel' | 'hashtag' | 'bulk-hashtag';
 
@@ -109,6 +110,8 @@ export function NewMessageModal({
   const [name, setName] = useState('');
   const [contactType, setContactType] = useState(1);
   const [contactKey, setContactKey] = useState('');
+  const [contactLink, setContactLink] = useState('');
+  const [contactLinkError, setContactLinkError] = useState('');
   const [channelKey, setChannelKey] = useState('');
   const [bulkChannelText, setBulkChannelText] = useState('');
   const [tryHistorical, setTryHistorical] = useState(false);
@@ -122,11 +125,30 @@ export function NewMessageModal({
     setName('');
     setContactType(1);
     setContactKey('');
+    setContactLink('');
+    setContactLinkError('');
     setChannelKey('');
     setBulkChannelText('');
     setTryHistorical(false);
     setPermitExtended(false);
     setError('');
+  };
+
+  const handleContactLinkChange = (value: string) => {
+    setContactLink(value);
+    if (!value.trim()) {
+      setContactLinkError('');
+      return;
+    }
+    const result = parseMeshcoreContactLink(value);
+    if (!result.ok) {
+      setContactLinkError(result.error);
+      return;
+    }
+    setContactLinkError('');
+    setName(result.contact.name);
+    setContactKey(result.contact.publicKey);
+    setContactType(result.contact.type);
   };
 
   useEffect(() => {
@@ -293,6 +315,28 @@ export function NewMessageModal({
           </TabsList>
 
           <TabsContent value="new-contact" className="mt-4 space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="contact-link">MeshCore link (optional)</Label>
+              <Input
+                id="contact-link"
+                value={contactLink}
+                onChange={(e) => handleContactLinkChange(e.target.value)}
+                placeholder="meshcore://contact/add?name=…&public_key=…&type=…"
+                aria-invalid={contactLinkError ? true : undefined}
+                aria-describedby="contact-link-help"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p
+                id="contact-link-help"
+                className={
+                  contactLinkError ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
+                }
+              >
+                {contactLinkError ||
+                  'Paste a link from a MeshCore contact QR code to fill in the fields below.'}
+              </p>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="contact-name">Name</Label>
               <Input

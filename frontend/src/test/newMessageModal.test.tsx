@@ -231,6 +231,42 @@ describe('NewMessageModal form reset', () => {
       });
       expect(onClose).toHaveBeenCalled();
     });
+
+    it('fills name, key and type from a pasted meshcore:// link', async () => {
+      const user = userEvent.setup();
+      renderModal();
+      await switchToTab(user, 'Contact');
+
+      const key = 'AB'.repeat(32);
+      await user.click(screen.getByLabelText('MeshCore link (optional)'));
+      await user.paste(`meshcore://contact/add?name=Ten+Boer%20Rpt&public_key=${key}&type=2`);
+
+      expect((screen.getByPlaceholderText('Contact name') as HTMLInputElement).value).toBe(
+        'Ten Boer Rpt'
+      );
+      expect(
+        (screen.getByPlaceholderText('64-character hex public key') as HTMLInputElement).value
+      ).toBe('ab'.repeat(32));
+      expect((screen.getByLabelText('Type') as HTMLSelectElement).value).toBe('2');
+
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+      await waitFor(() => {
+        expect(onCreateContact).toHaveBeenCalledWith('Ten Boer Rpt', 'ab'.repeat(32), false, 2);
+      });
+    });
+
+    it('shows an error for an invalid link and leaves the fields alone', async () => {
+      const user = userEvent.setup();
+      renderModal();
+      await switchToTab(user, 'Contact');
+
+      await user.type(screen.getByPlaceholderText('Contact name'), 'Bob');
+      await user.click(screen.getByLabelText('MeshCore link (optional)'));
+      await user.paste('meshcore://contact/add?name=X&public_key=1234');
+
+      expect(screen.getByText('Link has no valid 64-character public key')).toBeInTheDocument();
+      expect((screen.getByPlaceholderText('Contact name') as HTMLInputElement).value).toBe('Bob');
+    });
   });
 
   describe('new-channel tab', () => {
