@@ -4,6 +4,8 @@
 
 **NEVER make git commits.** A human must make all commits. You may stage files and prepare commit messages, but do not run `git commit`.
 
+**Exception for this fork (ronbuist/remoteterm-meshcore):** the rule above does not apply here. Agents may commit their changes and push them to the working branch.
+
 If instructed to "run all tests" or "get ready for a commit" or other summative, work ending directives, run:
 
 ```bash
