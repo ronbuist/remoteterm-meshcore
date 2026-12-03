@@ -165,27 +165,30 @@ def classify_path_origin(
         return tuple(c.name or c.public_key[:12] for c in cs)
 
     # A hash that occurs more than once can't be a normal flood path (a repeater
-    # forwards a packet only once): seen in spam whose path started B133 -> ... ->
-    # B133. Treat every occurrence as unknown, so it neither votes, decides as
-    # hop 1, nor serves as a neighbour for resolving an ambiguous hop.
+    # forwards a packet only once): it's a forged prefix, typically near the
+    # spammer. Seen as B133 -> ... -> B133 (an outside hash, to escape the fence)
+    # and as 66C2 -> A303 -> 8888 -> A303 -> 8888 (Amsterdam ping-pong). So a
+    # repeated hash counts once (its first occurrence) and only with its inside
+    # candidates: it can point to the circle but never help a message escape it.
     counts = Counter(hop.lower() for hop in hops)
-    per_hop = [
-        []
-        if counts[hop.lower()] > 1
-        else [
-            c
-            for c in located_by_hop.get(hop.lower(), [])
-            if c.lat is not None and c.lon is not None
+    seen: set[str] = set()
+    per_hop: list[list[Contact]] = []
+    for hop in hops:
+        key = hop.lower()
+        candidates = [
+            c for c in located_by_hop.get(key, []) if c.lat is not None and c.lon is not None
         ]
-        for hop in hops
-    ]
+        if counts[key] > 1:
+            candidates = [] if key in seen else [c for c in candidates if is_inside(c)]
+            seen.add(key)
+        per_hop.append(candidates)
     # A 3-byte (or longer) hop 1 that matches exactly one located repeater is
     # the repeater that heard the sender directly, with practically no chance of
     # a hash mix-up (1 in 16.7 million). It decides on its own: a sender in
     # Amsterdam whose packet jumps straight to a high site outside the circle
     # (Hilversum, Almere) would otherwise be outvoted. Shorter hashes can match
     # the wrong repeater, so those still go to the majority vote.
-    if hops and len(hops[0]) >= 6 and len(per_hop[0]) == 1:
+    if hops and len(hops[0]) >= 6 and counts[hops[0].lower()] == 1 and len(per_hop[0]) == 1:
         first = per_hop[0][0]
         return PathOrigin(
             inside=is_inside(first),

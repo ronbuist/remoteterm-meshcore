@@ -631,7 +631,7 @@ class TestThreeByteFirstHop:
 
 
 class TestRepeatedHashes:
-    """A hash that occurs more than once in a path is left out of the decision."""
+    """A repeated hash counts once, and only with its inside candidates."""
 
     @pytest.fixture(autouse=True)
     async def _setup(self, test_db):
@@ -679,3 +679,32 @@ class TestRepeatedHashes:
         )
         assert origin is not None and origin.inside
         assert [v.hop for v in origin.votes] == ["ddeeff"]
+
+    @pytest.mark.asyncio
+    async def test_amsterdam_ping_pong_route_of_3_dec_is_dropped(
+        self, test_db, captured_broadcasts
+    ):
+        """66C2 -> A303 -> 8888 -> A303 -> 8888 -> Almere -> Lelystad: Robin377 spam."""
+        await _repeater("66c2" + "d8" * 30, "NL-AMS Westhaven", (52.4170, 4.8260))
+        await _repeater("66c2" + "d9" * 30, "Room PT", (53.4, 7.0))
+        await _repeater("1d31" + "da" * 30, "Infinity-LOIC", (52.5, 5.47))
+        _, mock_broadcast = captured_broadcasts
+        msg_id, _ = await _ingest(
+            mock_broadcast, path="66c2a3038888a30388883336" + "1d31", path_len=7
+        )
+        assert msg_id is None
+
+    def test_repeated_hash_votes_once_and_only_inside(self):
+        from app.models import Contact
+
+        ams = Contact(public_key="a303" + "00" * 30, name="Ams", type=2, lat=52.37, lon=4.92)
+        far = Contact(public_key="a303" + "11" * 30, name="Far", type=2, lat=51.4, lon=5.5)
+        alm = Contact(public_key="3336" + "00" * 30, name="Almere", type=2, lat=52.376, lon=5.219)
+        origin = classify_path_origin(
+            ["a303", "3336", "a303"],
+            {"a303": [ams, far], "3336": [alm]},
+            *AMSTERDAM,
+            15,
+        )
+        assert origin is not None
+        assert [(v.hop_index, v.inside) for v in origin.votes] == [(0, True), (1, False)]

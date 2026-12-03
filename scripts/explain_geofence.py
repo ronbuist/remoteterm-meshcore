@@ -77,9 +77,13 @@ async def explain(message_id: int) -> None:
         counts: dict[str, int] = {}
         for hop in hops:
             counts[hop] = counts.get(hop, 0) + 1
+        seen: set[str] = set()
         for i, hop in enumerate(hops[:12]):
             candidates = located.get(hop, [])
-            note = "  [repeated: ignored]" if counts[hop] > 1 else ""
+            note = ""
+            if counts[hop] > 1:
+                note = "  [repeated: ignored]" if hop in seen else "  [repeated: inside only]"
+                seen.add(hop)
             if not candidates:
                 print(f"    hop {i + 1:>2} {hop}: unknown{note}")
                 continue
