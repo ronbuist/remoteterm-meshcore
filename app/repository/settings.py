@@ -65,6 +65,7 @@ class SettingsUpdate(TypedDict, total=False):
     message_age_limit_minutes: int | None
     malformed_filter: bool | None
     one_byte_filter: bool | None
+    repeated_hop_filter: bool | None
     map_import_enabled: bool | None
     map_import_radius_km: float | None
     map_import_last_at: int | None
@@ -162,6 +163,7 @@ class AppSettingsRepository:
             message_age_limit_minutes=_number_column(row, "message_age_limit_minutes", int, 0),
             malformed_filter=bool(_number_column(row, "malformed_filter", int, 0)),
             one_byte_filter=bool(_number_column(row, "one_byte_filter", int, 0)),
+            repeated_hop_filter=bool(_number_column(row, "repeated_hop_filter", int, 0)),
             map_import_enabled=bool(_number_column(row, "map_import_enabled", int, 0)),
             map_import_radius_km=_number_column(row, "map_import_radius_km", float, 300.0),
             map_import_last_at=_number_column(row, "map_import_last_at", int, None),

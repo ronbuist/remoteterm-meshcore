@@ -390,6 +390,10 @@ class Channel(BaseModel):
         default=None,
         description="1-byte path filter for this channel: null = global, false = off, true = on",
     )
+    filter_repeated_hop: bool | None = Field(
+        default=None,
+        description="Repeated-hop filter for this channel: null = global, false = off, true = on",
+    )
 
 
 class ChannelMessageCounts(BaseModel):
@@ -430,6 +434,7 @@ class ChannelFilteredCounts(BaseModel):
     age: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
     malformed: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
     one_byte: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
+    repeated_hop: ChannelMessageCounts = Field(default_factory=ChannelMessageCounts)
 
 
 class ChannelDetail(BaseModel):
@@ -1197,6 +1202,13 @@ class AppSettings(BaseModel):
         description=(
             "Hide incoming channel messages whose path uses 1-byte hop hashes "
             "(old firmware or default settings; too short to tell repeaters apart)"
+        ),
+    )
+    repeated_hop_filter: bool = Field(
+        default=False,
+        description=(
+            "Hide incoming channel messages whose route (2+ byte hashes) contains the "
+            "same hop twice: a repeater forwards a packet only once, so this is a forged path"
         ),
     )
     map_import_enabled: bool = Field(

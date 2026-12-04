@@ -73,6 +73,7 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
   const [ageValue, setAgeValue] = useState('');
   const [malformed, setMalformed] = useState<'default' | 'on' | 'off'>('default');
   const [oneByte, setOneByte] = useState<'default' | 'on' | 'off'>('default');
+  const [repeatedHop, setRepeatedHop] = useState<'default' | 'on' | 'off'>('default');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -90,6 +91,9 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
     setOneByte(
       channel.filter_one_byte == null ? 'default' : channel.filter_one_byte ? 'on' : 'off'
     );
+    setRepeatedHop(
+      channel.filter_repeated_hop == null ? 'default' : channel.filter_repeated_hop ? 'on' : 'off'
+    );
     api.getSettings().then(setSettings).catch(console.error);
   }, [open, channel]);
 
@@ -97,6 +101,7 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
   const globalAge = settings?.message_age_limit_minutes ?? 0;
   const globalMalformed = settings?.malformed_filter ?? false;
   const globalOneByte = settings?.one_byte_filter ?? false;
+  const globalRepeatedHop = settings?.repeated_hop_filter ?? false;
   const geofenceConfigured =
     !!settings &&
     settings.geofence_radius_km > 0 &&
@@ -127,6 +132,7 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
         age_minutes: ageMinutes,
         malformed: malformed === 'default' ? null : malformed === 'on',
         one_byte: oneByte === 'default' ? null : oneByte === 'on',
+        repeated_hop: repeatedHop === 'default' ? null : repeatedHop === 'on',
       });
       toast.success(`Filters saved for ${channel.name}`);
       onClose();
@@ -251,6 +257,20 @@ export function ChannelFiltersModal({ open, onClose, channel }: ChannelFiltersMo
                 { value: 'off', label: 'Show' },
               ]}
               onChange={setOneByte}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Messages with a repeated hop</Label>
+            <Segmented
+              label="Messages with a repeated hop"
+              value={repeatedHop}
+              options={[
+                { value: 'default', label: `Default (${globalRepeatedHop ? 'hide' : 'show'})` },
+                { value: 'on', label: 'Hide' },
+                { value: 'off', label: 'Show' },
+              ]}
+              onChange={setRepeatedHop}
             />
           </div>
 

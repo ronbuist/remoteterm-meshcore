@@ -1065,6 +1065,7 @@ class TestChannelStats:
             "age_hidden_total",
             "malformed_hidden_total",
             "one_byte_hidden_total",
+            "repeated_hop_hidden_total",
             "hidden_total",
             "messages_1h",
             "replay_hidden_1h",
@@ -1123,6 +1124,7 @@ class TestChannelStats:
                 "age_hidden_total": 0,
                 "malformed_hidden_total": 0,
                 "one_byte_hidden_total": 0,
+                "repeated_hop_hidden_total": 0,
                 "hidden_total": 1,
                 "hidden_1h": 1,
             }

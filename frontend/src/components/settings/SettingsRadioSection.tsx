@@ -215,6 +215,7 @@ export function SettingsRadioSection({
   const [messageAgeLimit, setMessageAgeLimit] = useState('');
   const [malformedFilter, setMalformedFilter] = useState(false);
   const [oneByteFilter, setOneByteFilter] = useState(false);
+  const [repeatedHopFilter, setRepeatedHopFilter] = useState(false);
   const [geofenceLat, setGeofenceLat] = useState('');
   const [geofenceLon, setGeofenceLon] = useState('');
   const [geofenceRadius, setGeofenceRadius] = useState('');
@@ -258,6 +259,7 @@ export function SettingsRadioSection({
     setMessageAgeLimit(String(appSettings.message_age_limit_minutes ?? 0));
     setMalformedFilter(appSettings.malformed_filter ?? false);
     setOneByteFilter(appSettings.one_byte_filter ?? false);
+    setRepeatedHopFilter(appSettings.repeated_hop_filter ?? false);
     setGeofenceLat(appSettings.geofence_lat == null ? '' : String(appSettings.geofence_lat));
     setGeofenceLon(appSettings.geofence_lon == null ? '' : String(appSettings.geofence_lon));
     setGeofenceRadius(String(appSettings.geofence_radius_km ?? 0));
@@ -511,6 +513,9 @@ export function SettingsRadioSection({
       }
       if (oneByteFilter !== (appSettings.one_byte_filter ?? false)) {
         update.one_byte_filter = oneByteFilter;
+      }
+      if (repeatedHopFilter !== (appSettings.repeated_hop_filter ?? false)) {
+        update.repeated_hop_filter = repeatedHopFilter;
       }
 
       // Geofence: centre, radius (0 = off), channels and reply window.
@@ -1567,6 +1572,24 @@ export function SettingsRadioSection({
               Such paths are too short to tell repeaters apart, so the geofence can hardly judge
               them. Direct messages without hops are not affected. This is the default for all
               channels; the filter button in a channel&apos;s header can override it.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="repeated-hop-filter"
+            checked={repeatedHopFilter}
+            onCheckedChange={(checked) => setRepeatedHopFilter(checked === true)}
+            className="mt-0.5"
+          />
+          <div className="space-y-1">
+            <Label htmlFor="repeated-hop-filter">Hide Messages with a Repeated Hop</Label>
+            <p className="text-[0.8125rem] text-muted-foreground">
+              Messages whose route contains the same repeater hash twice (2-byte or longer hashes).
+              A repeater forwards a packet only once, so this points to a forged path: a
+              spammer&apos;s made-up start or a replay that kept its original route. This is the
+              default for all channels; the filter button in a channel&apos;s header can override
+              it.
             </p>
           </div>
         </div>

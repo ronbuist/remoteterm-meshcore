@@ -31,6 +31,7 @@ const channel: Channel = {
   filter_age_minutes: null,
   filter_malformed: null,
   filter_one_byte: null,
+  filter_repeated_hop: null,
 };
 
 describe('ChannelFiltersModal', () => {
@@ -41,6 +42,7 @@ describe('ChannelFiltersModal', () => {
       message_age_limit_minutes: 60,
       malformed_filter: true,
       one_byte_filter: false,
+      repeated_hop_filter: false,
       geofence_radius_km: 15,
       geofence_lat: 52.37,
       geofence_lon: 4.9,
@@ -53,7 +55,7 @@ describe('ChannelFiltersModal', () => {
 
     expect(await screen.findByRole('radio', { name: 'Default (24 h)' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Default (hide)' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Default (show)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: 'Default (show)' })).toHaveLength(2);
 
     fireEvent.click(screen.getByLabelText('Geofence this channel'));
     fireEvent.click(
@@ -66,6 +68,8 @@ describe('ChannelFiltersModal', () => {
     fireEvent.click(malformedGroup.querySelectorAll('[role="radio"]')[2]); // show
     const oneByteGroup = screen.getByRole('radiogroup', { name: 'Messages with 1-byte paths' });
     fireEvent.click(oneByteGroup.querySelectorAll('[role="radio"]')[1]); // hide
+    const repeatedGroup = screen.getByRole('radiogroup', { name: 'Messages with a repeated hop' });
+    fireEvent.click(repeatedGroup.querySelectorAll('[role="radio"]')[1]); // hide
     fireEvent.click(screen.getByRole('button', { name: 'Save filters for #test' }));
 
     await waitFor(() => {
@@ -75,6 +79,7 @@ describe('ChannelFiltersModal', () => {
         age_minutes: 120,
         malformed: false,
         one_byte: true,
+        repeated_hop: true,
       });
     });
     expect(onClose).toHaveBeenCalled();

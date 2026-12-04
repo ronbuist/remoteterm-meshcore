@@ -173,6 +173,27 @@ def path_hops(path_hex: str, hop_count: int | None) -> list[str]:
     return [hop.lower() for hop in split_path_hex(path_hex, hop_count)]
 
 
+def repeated_hop_hashes(path_hex: str, hop_count: int | None) -> list[str]:
+    """Hop hashes (2+ bytes) that occur more than once in a path, in order.
+
+    A repeater forwards a packet only once, so a repeated hash in a normal
+    flood path would need two repeaters with the same 2-byte prefix. In
+    practice it marks a forged path: a spammer's made-up prefix (A -> B -> A)
+    or a replay that kept the original route and travelled back over it.
+    1-byte paths are left alone: their hashes collide far too often.
+    """
+    hops = path_hops(path_hex, hop_count)
+    if not hops or len(hops[0]) < 4:
+        return []
+    seen: set[str] = set()
+    repeated: list[str] = []
+    for hop in hops:
+        if hop in seen and hop not in repeated:
+            repeated.append(hop)
+        seen.add(hop)
+    return repeated
+
+
 def normalize_repeater_prefixes(prefixes: Iterable[str]) -> list[str]:
     """Clean a list of repeater public-key prefixes.
 

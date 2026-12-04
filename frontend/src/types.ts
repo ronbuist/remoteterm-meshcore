@@ -264,6 +264,7 @@ export interface Channel {
   filter_age_minutes?: number | null;
   filter_malformed?: boolean | null;
   filter_one_byte?: boolean | null;
+  filter_repeated_hop?: boolean | null;
 }
 
 export interface ChannelFilters {
@@ -272,6 +273,7 @@ export interface ChannelFilters {
   age_minutes: number | null;
   malformed: boolean | null;
   one_byte: boolean | null;
+  repeated_hop: boolean | null;
 }
 
 export interface ChannelMessageCounts {
@@ -324,6 +326,7 @@ export interface ChannelFilteredCounts {
   age?: ChannelMessageCounts;
   malformed?: ChannelMessageCounts;
   one_byte?: ChannelMessageCounts;
+  repeated_hop?: ChannelMessageCounts;
 }
 
 /** A single path that a message took to reach us */
@@ -445,6 +448,7 @@ export interface AppSettings {
   message_age_limit_minutes: number;
   malformed_filter: boolean;
   one_byte_filter: boolean;
+  repeated_hop_filter: boolean;
   map_import_enabled: boolean;
   map_import_radius_km: number;
   map_import_last_at: number | null;
@@ -477,6 +481,7 @@ export interface AppSettingsUpdate {
   message_age_limit_minutes?: number;
   malformed_filter?: boolean;
   one_byte_filter?: boolean;
+  repeated_hop_filter?: boolean;
   map_import_enabled?: boolean;
   map_import_radius_km?: number;
 }

@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.database import db  # noqa: E402
-from app.path_utils import path_hops  # noqa: E402
+from app.path_utils import path_hops, repeated_hop_hashes  # noqa: E402
 from app.repository import (  # noqa: E402
     AppSettingsRepository,
     ChannelRepository,
@@ -60,6 +60,7 @@ async def explain(message_id: int) -> None:
         f"radius {settings.geofence_radius_km} km, active={geofence_active(settings)}, "
         f"on this channel={filters.geofence}, map import={settings.map_import_enabled}"
     )
+    print(f"  repeated-hop filter on this channel={filters.repeated_hop}")
     if not message.paths:
         print("  no stored routes")
         return
@@ -72,6 +73,10 @@ async def explain(message_id: int) -> None:
         if not hops:
             print("    zero-hop: nothing to judge")
             continue
+        repeated = repeated_hop_hashes(path.path, path.path_len)
+        if repeated:
+            verdict = "hidden" if filters.repeated_hop else "would be hidden if switched on"
+            print(f"    repeated-hop filter: {', '.join(repeated)} occurs twice -> {verdict}")
         use_map = settings.map_import_enabled and len(hops[0]) >= 4
         located = await located_repeaters_for_hops(hops, use_map=use_map)
         counts: dict[str, int] = {}

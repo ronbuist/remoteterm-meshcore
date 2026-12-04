@@ -180,6 +180,10 @@ class AppSettingsUpdate(BaseModel):
         default=None,
         description="Hide channel messages whose path uses 1-byte hop hashes",
     )
+    repeated_hop_filter: bool | None = Field(
+        default=None,
+        description="Hide channel messages whose route contains the same hop hash twice",
+    )
     map_import_enabled: bool | None = Field(
         default=None,
         description="Import repeater locations from the MeshCore map once a day",
@@ -422,6 +426,8 @@ async def update_settings(update: AppSettingsUpdate) -> AppSettings:
         kwargs["malformed_filter"] = update.malformed_filter
     if update.one_byte_filter is not None:
         kwargs["one_byte_filter"] = update.one_byte_filter
+    if update.repeated_hop_filter is not None:
+        kwargs["repeated_hop_filter"] = update.repeated_hop_filter
     if update.map_import_enabled is not None:
         kwargs["map_import_enabled"] = update.map_import_enabled
     if update.map_import_radius_km is not None:

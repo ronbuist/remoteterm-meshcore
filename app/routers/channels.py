@@ -101,6 +101,9 @@ class ChannelFiltersRequest(BaseModel):
     one_byte: bool | None = Field(
         default=None, description="1-byte path filter: null = global, false = off, true = on"
     )
+    repeated_hop: bool | None = Field(
+        default=None, description="Repeated-hop filter: null = global, false = off, true = on"
+    )
 
 
 def _derive_channel_identity(
@@ -260,7 +263,7 @@ async def get_channel_detail(key: str) -> ChannelDetail:
                 for reason, counts in (
                     await MessageRepository.get_filtered_channel_counts(channel.key)
                 ).items()
-                if reason in ("replay", "geofence", "age", "malformed", "one_byte")
+                if reason in ("replay", "geofence", "age", "malformed", "one_byte", "repeated_hop")
             }
         ),
     )
@@ -492,6 +495,7 @@ async def set_channel_filters(key: str, request: ChannelFiltersRequest) -> Chann
         age_minutes=request.age_minutes,
         malformed=request.malformed,
         one_byte=request.one_byte,
+        repeated_hop=request.repeated_hop,
     )
     refreshed = await ChannelRepository.get_by_key(channel.key)
     if refreshed is None:

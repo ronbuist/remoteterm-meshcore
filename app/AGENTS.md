@@ -285,13 +285,13 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 
 ### Channels
 - `GET /channels`
-- `GET /channels/{key}/detail` — includes `filtered_counts` (replay / geofence / age / malformed: messages hidden by those filters, one row per distinct message in `channel_filtered_messages`)
+- `GET /channels/{key}/detail` — includes `filtered_counts` (replay / geofence / age / malformed / one_byte / repeated_hop: messages hidden by those filters, one row per distinct message in `channel_filtered_messages`)
 - `POST /channels`
 - `POST /channels/bulk-hashtag`
 - `DELETE /channels/{key}`
 - `POST /channels/{key}/flood-scope-override`
 - `POST /channels/{key}/path-hash-mode-override`
-- `POST /channels/{key}/filters` — per-channel spam filters: `geofence` (bool), `replay_hours`, `age_minutes` (null = global default, 0 = off, N = custom), `malformed`, `one_byte` (null = global, false/true)
+- `POST /channels/{key}/filters` — per-channel spam filters: `geofence` (bool), `replay_hours`, `age_minutes` (null = global default, 0 = off, N = custom), `malformed`, `one_byte`, `repeated_hop` (null = global, false/true)
 - `POST /channels/{key}/mark-read`
 
 ### Messages
@@ -413,6 +413,7 @@ Repository writes should prefer typed models such as `ContactUpsert` over ad hoc
 - `replay_filter_hours` (0 = off; incoming channel messages with the same channel + exact text as one received within N hours but a different sender timestamp are not stored; their raw packet is linked to the original)
 - `geofence_lat`, `geofence_lon`, `geofence_radius_km` (0 = off), `geofence_channels` (legacy; migration 076 moved it to `channels.filter_geofence`, which now decides where the geofence applies), `geofence_reply_window_minutes` (see `services/geofence.py`: an incoming channel message on a listed channel is not stored when a majority of the first three placed hops lie inside the circle (a hop is placed when all its located candidates are inside, or all outside; an ambiguous hop is resolved to the candidate nearest the closest hop with a single location, within 80 km and at least 2x nearer than the others; failing that, hop 1 votes inside if any candidate is inside, other ambiguous and unlocated hops don't vote; a tie keeps the message; exception: a 3-byte hop 1 that matches exactly one located repeater decides on its own; a hash that occurs more than once in the path (a forged prefix) counts only at its first occurrence and only with its inside candidates, and never decides alone as hop 1); `@[radio name]` mentions, messages within the reply window after our own post on that channel, and echoes of an already-stored message always pass; the raw packet stays undecrypted)
 - `one_byte_filter` (off): hide channel messages whose path uses 1-byte hop hashes (checked with the malformed filter; counted as `one_byte`; per-channel `channels.filter_one_byte`)
+- `repeated_hop_filter` (off): hide channel messages whose route (2+ byte hashes) contains the same hop hash twice (`repeated_hop_hashes` in `path_utils.py`; a repeater forwards a packet only once, so this marks a forged start or a replay that kept its original route); checked with the malformed filter, counted as `repeated_hop`, per-channel `channels.filter_repeated_hop` (migration 078)
 - `message_age_limit_minutes` (0 = off) and `malformed_filter` (see `drop_by_basic_filters` in `services/messages.py`: checked first, on both channel ingest paths; the sender timestamp is compared with `received_at`, so historical decryption judges by the original receive time; malformed = zero timestamp, more than a week off, or no text; invalid UTF-8 is already rejected by the decoder). Hidden messages are counted as `age` / `malformed` in `channel_filtered_messages`.
 - `map_import_enabled`, `map_import_radius_km`, `map_import_last_at`, `map_import_count` (see `services/map_import.py`: once a day, and on `POST /settings/map-import`, repeaters/room servers within the radius of the geofence centre and on our radio frequency are fetched from `map.meshcore.io/api/v1/nodes` into `map_repeater_locations`; that table only fills in hop locations for the geofence, never contacts, and heard-advert locations win)
 

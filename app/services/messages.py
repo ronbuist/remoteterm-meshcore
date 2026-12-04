@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from app.models import Message, MessagePath
+from app.path_utils import repeated_hop_hashes
 from app.repository import (
     AppSettingsRepository,
     ContactRepository,
@@ -326,7 +327,7 @@ async def drop_by_basic_filters(
     path: str | None = None,
     path_len: int | None = None,
 ) -> bool:
-    """Malformed, 1-byte-path and message-age checks for an incoming channel message.
+    """Malformed, 1-byte-path, repeated-hop and message-age checks for an incoming channel message.
 
     Both compare the sender timestamp with ``received_at`` (the time we heard
     the packet; for historical decryption the original receive time), so a
@@ -354,6 +355,10 @@ async def drop_by_basic_filters(
         and len(path) == 2 * path_len
     ):
         reason, detail = "one_byte", f"{path_len} hops with 1-byte hashes"
+    if reason is None and filters.repeated_hop and path and path_len:
+        repeated = repeated_hop_hashes(path, path_len)
+        if repeated:
+            reason, detail = "repeated_hop", f"hop {', '.join(repeated)} occurs more than once"
     limit = filters.age_minutes
     if reason is None and limit > 0 and sender_timestamp:
         skew = received_at - sender_timestamp
