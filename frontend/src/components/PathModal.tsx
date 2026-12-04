@@ -19,6 +19,9 @@ import { getMapFocusHash } from '../utils/urlHash';
 import { useDistanceUnit } from '../contexts/DistanceUnitContext';
 import type { DistanceUnit } from '../utils/distanceUnits';
 import { useImportedRepeaterLocations } from '../hooks/useImportedRepeaterLocations';
+import { handleKeyboardActivate } from '../utils/a11y';
+import { FilterExplainPanel } from './FilterExplainPanel';
+import { toast } from './ui/sonner';
 
 const PathRouteMap = lazy(() =>
   import('./PathRouteMap').then((m) => ({ default: m.PathRouteMap }))
@@ -34,6 +37,8 @@ interface PathModalProps {
   messageId?: number;
   packetId?: number | null;
   isOutgoingChan?: boolean;
+  /** Incoming channel message: offer "Why was this kept?" */
+  isIncomingChan?: boolean;
   isResendable?: boolean;
   onResend?: (messageId: number, newTimestamp?: boolean) => void;
   onAnalyzePacket?: () => void;
@@ -49,12 +54,23 @@ export function PathModal({
   messageId,
   packetId,
   isOutgoingChan,
+  isIncomingChan,
   isResendable,
   onResend,
   onAnalyzePacket,
 }: PathModalProps) {
   const { distanceUnit } = useDistanceUnit();
   const [mapModalIndex, setMapModalIndex] = useState<number | null>(null);
+  const [showExplain, setShowExplain] = useState(false);
+  const canExplain = isIncomingChan === true && messageId !== undefined;
+
+  const copyMessageId = () => {
+    if (messageId === undefined) return;
+    navigator.clipboard
+      ?.writeText(String(messageId))
+      .then(() => toast.success(`Copied message ID ${messageId}`))
+      .catch(() => toast.error('Could not copy the message ID'));
+  };
   const hasResendActions = isOutgoingChan && messageId !== undefined && onResend;
   const hasPaths = paths.length > 0;
   const showAnalyzePacket = hasPaths && packetId != null && onAnalyzePacket;
@@ -92,6 +108,19 @@ export function PathModal({
             {hasPaths
               ? `Message Path${!hasSinglePath ? `s (${paths.length})` : ''}`
               : 'Message Status'}
+            {messageId !== undefined && (
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={copyMessageId}
+                onKeyDown={handleKeyboardActivate}
+                title="Copy message ID"
+                aria-label={`Copy message ID ${messageId}`}
+                className="ml-2 align-middle text-xs font-normal text-muted-foreground cursor-pointer hover:text-primary transition-colors"
+              >
+                #{messageId}
+              </span>
+            )}
           </DialogTitle>
           <DialogDescription>
             {!hasPaths ? (
@@ -118,6 +147,21 @@ export function PathModal({
               <Button type="button" variant="outline" className="w-full" onClick={onAnalyzePacket}>
                 Analyze Packet
               </Button>
+            ) : null}
+
+            {canExplain ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  aria-expanded={showExplain}
+                  onClick={() => setShowExplain((v) => !v)}
+                >
+                  {showExplain ? 'Hide filter check' : 'Why was this kept?'}
+                </Button>
+                {showExplain && <FilterExplainPanel messageId={messageId} />}
+              </>
             ) : null}
 
             {/* Raw path summary */}

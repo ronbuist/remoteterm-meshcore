@@ -1,8 +1,8 @@
-"""Explain how the geofence judges the stored routes of one channel message.
+"""Explain how the channel spam filters judge a stored channel message.
 
-Re-runs the current geofence logic, with the current settings and location
-data, on every route stored for a message, and prints each hop's candidates
-and the votes. Read-only: nothing in the database changes.
+Command-line view of ``GET /api/messages/{id}/filter-explain`` (the "Why was
+this kept?" button in the route dialog): re-runs every filter with the current
+settings and repeater locations and prints each step. Read-only.
 
 Usage, from the RemoteTerm folder (the service can keep running):
 
@@ -19,19 +19,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.database import db  # noqa: E402
-from app.path_utils import path_hops, repeated_hop_hashes  # noqa: E402
-from app.repository import (  # noqa: E402
-    AppSettingsRepository,
-    ChannelRepository,
-    MessageRepository,
-)
-from app.services.channel_filters import resolve_channel_filters  # noqa: E402
-from app.services.geofence import (  # noqa: E402
-    classify_path_origin,
-    distance_km,
-    geofence_active,
-    located_repeaters_for_hops,
-)
+from app.services.filter_explain import explain_channel_message  # noqa: E402
+
+MAX_HOPS_SHOWN = 12
 
 
 async def _find_ids(text_pattern: str) -> list[int]:
@@ -43,76 +33,81 @@ async def _find_ids(text_pattern: str) -> list[int]:
             return [int(row["id"]) for row in await cursor.fetchall()]
 
 
+def _time(ts: int) -> str:
+    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
+
+
 async def explain(message_id: int) -> None:
-    message = await MessageRepository.get_by_id(message_id)
-    if message is None or message.type != "CHAN":
+    e = await explain_channel_message(message_id)
+    if e is None:
         print(f"Message {message_id}: not found or not a channel message")
         return
-    settings = await AppSettingsRepository.get()
-    channel = await ChannelRepository.get_by_key(message.conversation_key)
-    filters = resolve_channel_filters(settings, channel)
-    received = datetime.fromtimestamp(message.received_at).strftime("%Y-%m-%d %H:%M:%S")
 
-    print(f"Message {message_id} on {channel.name if channel else message.conversation_key}")
-    print(f"  received {received}: {message.text[:70]}")
-    print(
-        f"  geofence centre {settings.geofence_lat}, {settings.geofence_lon}, "
-        f"radius {settings.geofence_radius_km} km, active={geofence_active(settings)}, "
-        f"on this channel={filters.geofence}, map import={settings.map_import_enabled}"
-    )
-    print(f"  repeated-hop filter on this channel={filters.repeated_hop}")
-    if not message.paths:
-        print("  no stored routes")
-        return
+    print(f"Message {e.message_id} on {e.channel_name}, received {_time(e.received_at)}")
+    print(f"  {e.text[:70]}")
+    print(f"  => {e.summary}")
 
-    for n, path in enumerate(message.paths, start=1):
-        hops = path_hops(path.path, path.path_len)
-        at = datetime.fromtimestamp(path.received_at).strftime("%H:%M:%S")
-        width = len(hops[0]) // 2 if hops else 0
-        print(f"\n  Route {n} (received {at}, {len(hops)} hops, {width}-byte hashes)")
-        if not hops:
-            print("    zero-hop: nothing to judge")
-            continue
-        repeated = repeated_hop_hashes(path.path, path.path_len)
-        if repeated:
-            verdict = "hidden" if filters.repeated_hop else "would be hidden if switched on"
-            print(f"    repeated-hop filter: {', '.join(repeated)} occurs twice -> {verdict}")
-        use_map = settings.map_import_enabled and len(hops[0]) >= 4
-        located = await located_repeaters_for_hops(hops, use_map=use_map)
-        counts: dict[str, int] = {}
-        for hop in hops:
-            counts[hop] = counts.get(hop, 0) + 1
-        seen: set[str] = set()
-        for i, hop in enumerate(hops[:12]):
-            candidates = located.get(hop, [])
-            note = ""
-            if counts[hop] > 1:
-                note = "  [repeated: ignored]" if hop in seen else "  [repeated: inside only]"
-                seen.add(hop)
-            if not candidates:
-                print(f"    hop {i + 1:>2} {hop}: unknown{note}")
-                continue
-            parts = []
-            for c in candidates:
-                d = distance_km(settings.geofence_lat, settings.geofence_lon, c.lat, c.lon)
-                side = "IN " if d <= settings.geofence_radius_km else "out"
-                parts.append(f"{side} {d:5.1f} km {c.name}")
-            print(f"    hop {i + 1:>2} {hop}: " + " | ".join(parts) + note)
-        if len(hops) > 12:
-            print(f"    ... {len(hops) - 12} more hops")
-        origin = classify_path_origin(
-            hops,
-            located,
-            settings.geofence_lat,
-            settings.geofence_lon,
-            settings.geofence_radius_km,
+    print("\n  Basic filters:")
+    for c in e.basic:
+        state = "on " if c.enabled else "off"
+        result = "HIT" if c.hit else "ok "
+        print(f"    {c.label:<13} {state} {result} {c.detail}")
+    if e.replay.window_hours:
+        found = (
+            f"earlier copy #{e.replay.earlier_message_id}"
+            if e.replay.earlier_message_id
+            else "no earlier copy"
         )
-        if origin is None:
-            print("    verdict: no hop could be placed -> kept")
+        print(f"    Replay        on  {e.replay.window_hours} h window, {found}")
+    else:
+        print("    Replay        off")
+
+    g = e.geofence
+    print(
+        f"\n  Geofence: centre {g.lat}, {g.lon}, radius {g.radius_km} km, "
+        f"active={g.active}, on this channel={g.on_for_channel}, map import={g.map_import}"
+    )
+    x = e.exemptions
+    since = "never" if x.minutes_since_own_post is None else f"{x.minutes_since_own_post:g} min"
+    mention = (
+        f"mentions @[{x.radio_name}]={x.mentioned}"
+        if x.radio_name
+        else "mention check: radio name unknown here (use the UI)"
+    )
+    print(
+        f"  Exemptions: {mention}; "
+        f"our last post {since} before, reply window {x.reply_window_minutes} min "
+        f"-> within={x.within_reply_window}"
+    )
+
+    if not e.routes:
+        print("\n  No stored route (came through the radio's message queue)")
+    for n, r in enumerate(e.routes, start=1):
+        deciding = ", decided" if r.deciding else ", echo"
+        print(
+            f"\n  Route {n} (received {_time(r.received_at)[11:]}, {r.hop_count} hops, "
+            f"{r.hash_bytes}-byte hashes{deciding})"
+        )
+        for hop in r.hops[:MAX_HOPS_SHOWN]:
+            note = {"first": "  [repeated: inside only]", "later": "  [repeated: ignored]"}.get(
+                hop.repeated or "", ""
+            )
+            vote = f"  <- votes {hop.vote}" if hop.vote else ""
+            if not hop.candidates:
+                print(f"    hop {hop.index:>2} {hop.hop}: unknown{note}{vote}")
+                continue
+            parts = [
+                f"{'IN ' if c.inside else 'out'} {c.distance_km:5.1f} km {c.name}"
+                for c in hop.candidates
+            ]
+            print(f"    hop {hop.index:>2} {hop.hop}: " + " | ".join(parts) + note + vote)
+        if r.hop_count > MAX_HOPS_SHOWN:
+            print(f"    ... {r.hop_count - MAX_HOPS_SHOWN} more hops")
+        if r.verdict in ("drop", "keep"):
+            word = "DROP" if r.verdict == "drop" else "keep"
+            print(f"    geofence: {r.inside_votes} of {r.votes} inside -> {word}")
         else:
-            verdict = "DROPPED" if origin.inside else "kept"
-            print(f"    votes: {origin.describe()}")
-            print(f"    verdict: {origin.inside_votes} of {len(origin.votes)} inside -> {verdict}")
+            print(f"    geofence: {r.note or r.verdict}")
 
 
 async def main() -> None:

@@ -34,6 +34,7 @@ app/
 ├── repository/          # Data access layer (contacts, channels, messages, raw_packets, settings, fanout, push_subscriptions, telemetry_history)
 ├── services/            # Shared orchestration/domain services
 │   ├── messages.py              # Shared message creation, dedup, ACK application
+│   ├── filter_explain.py        # Read-only re-run of the channel spam filters on a stored message (API + scripts/explain_geofence.py)
 │   ├── message_send.py          # Direct send, channel send, resend workflows
 │   ├── dm_ingest.py             # Shared direct-message ingest / dedup seam for packet + fallback paths
 │   ├── dm_ack_apply.py          # Shared DM ACK application over pending/buffered ACK state
@@ -297,6 +298,7 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 ### Messages
 - `GET /messages` — list with filters; supports `q` (full-text search), `mentions=true` (incoming messages containing `@[radio name]`, for the Mentions pane), `after`/`after_id` (forward cursor, ascending; either works alone: `after_id` alone is a plain id cursor)
 - `GET /messages/around/{message_id}` — context messages around a target (for jump-to-message navigation)
+- `GET /messages/{message_id}/filter-explain` — how the channel spam filters judge a stored channel message, re-run with the current settings and repeater locations (summary, basic filter checks, replay, exemptions, per-route geofence hops/votes); read-only, 404 for unknown or non-channel messages. Basic filter rules live in `basic_filter_checks` (`services/channel_filters.py`), shared with ingest.
 - `POST /messages/direct`
 - `POST /messages/channel`
   - Both return 422 for text the firmware would refuse or truncate: over 156 UTF-8 bytes for DMs, or 156 minus `len(radio name) + 2` for channels (`max_text_bytes` in `services/message_send.py`, matching the frontend composer).

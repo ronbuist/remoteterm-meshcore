@@ -376,6 +376,70 @@ export interface MessagesAroundResponse {
   has_newer: boolean;
 }
 
+/** One basic filter applied to a stored channel message (GET /messages/{id}/filter-explain). */
+export interface FilterExplainCheck {
+  reason: string;
+  label: string;
+  enabled: boolean;
+  hit: boolean;
+  detail: string;
+}
+
+export interface FilterExplainCandidate {
+  name: string;
+  lat: number;
+  lon: number;
+  distance_km: number;
+  inside: boolean;
+}
+
+export interface FilterExplainHop {
+  index: number;
+  hop: string;
+  candidates: FilterExplainCandidate[];
+  /** first = repeated hash, counts once (inside only); later = ignored */
+  repeated: 'first' | 'later' | null;
+  vote: 'in' | 'out' | null;
+}
+
+export interface FilterExplainRoute {
+  received_at: number;
+  hop_count: number;
+  hash_bytes: number;
+  deciding: boolean;
+  hops: FilterExplainHop[];
+  inside_votes: number;
+  votes: number;
+  verdict: 'drop' | 'keep' | 'unplaced' | 'not_judged';
+  note: string;
+}
+
+export interface FilterExplanation {
+  message_id: number;
+  channel_name: string;
+  text: string;
+  received_at: number;
+  summary: string;
+  basic: FilterExplainCheck[];
+  replay: { window_hours: number; earlier_message_id: number | null };
+  geofence: {
+    active: boolean;
+    on_for_channel: boolean;
+    lat: number | null;
+    lon: number | null;
+    radius_km: number;
+    map_import: boolean;
+  };
+  exemptions: {
+    radio_name: string;
+    mentioned: boolean;
+    reply_window_minutes: number;
+    minutes_since_own_post: number | null;
+    within_reply_window: boolean;
+  };
+  routes: FilterExplainRoute[];
+}
+
 export interface ResendChannelMessageResponse {
   status: string;
   message_id: number;

@@ -29,6 +29,7 @@ import type {
   PathDiscoveryResponse,
   PushSubscriptionInfo,
   ResendChannelMessageResponse,
+  FilterExplanation,
   RepeaterAclResponse,
   RepeaterAdvertIntervalsResponse,
   RepeaterLoginResponse,
@@ -317,6 +318,9 @@ export const api = {
       `/messages/channel/${messageId}/resend${newTimestamp ? '?new_timestamp=true' : ''}`,
       { method: 'POST' }
     ),
+
+  getFilterExplanation: (messageId: number) =>
+    fetchJson<FilterExplanation>(`/messages/${messageId}/filter-explain`),
 
   // Packets
   getPacket: (packetId: number) => fetchJson<RawPacket>(`/packets/${packetId}`),

@@ -600,6 +600,7 @@ interface SelectedPath {
   messageId?: number;
   packetId?: number | null;
   isOutgoingChan?: boolean;
+  isIncomingChan?: boolean;
 }
 
 interface MessageRowProps {
@@ -715,6 +716,7 @@ const MessageRow = memo(function MessageRow({
       senderInfo: resolveSenderInfo(msg, directSenderName || sender),
       messageId: msg.id,
       packetId: msg.packet_id,
+      isIncomingChan: msg.type === 'CHAN' && !msg.outgoing,
     });
 
   return (
@@ -1511,6 +1513,7 @@ export const MessageList = memo(function MessageList({
           messageId={selectedPath.messageId}
           packetId={selectedPath.packetId}
           isOutgoingChan={selectedPath.isOutgoingChan}
+          isIncomingChan={selectedPath.isIncomingChan}
           isResendable={isSelectedMessageResendable}
           onResend={onResendChannelMessage}
           onAnalyzePacket={

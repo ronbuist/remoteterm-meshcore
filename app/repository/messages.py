@@ -837,6 +837,39 @@ class MessageRepository:
         return int(row["last"]) if row and row["last"] is not None else None
 
     @staticmethod
+    async def find_earlier_same_text(
+        message_id: int,
+        conversation_key: str,
+        text: str,
+        sender_timestamp: int | None,
+        received_at: int,
+        window_seconds: int,
+    ) -> int | None:
+        """An earlier channel message with the same text but another sender timestamp.
+
+        For explaining a stored message: the copy it would be a replay of, received
+        up to ``window_seconds`` before it.
+        """
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT id FROM messages WHERE type = 'CHAN' AND conversation_key = ? "
+                "AND text = ? AND id != ? "
+                "AND COALESCE(sender_timestamp, 0) != COALESCE(?, 0) "
+                "AND received_at <= ? AND received_at >= ? "
+                "ORDER BY received_at ASC, id ASC LIMIT 1",
+                (
+                    conversation_key,
+                    text,
+                    message_id,
+                    sender_timestamp,
+                    received_at,
+                    received_at - window_seconds,
+                ),
+            ) as cursor:
+                row = await cursor.fetchone()
+        return int(row["id"]) if row else None
+
+    @staticmethod
     async def find_channel_replay_original(
         conversation_key: str,
         text: str,

@@ -4,7 +4,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from app.models import Message, MessagePath
-from app.path_utils import repeated_hop_hashes
 from app.repository import (
     AppSettingsRepository,
     ContactRepository,
@@ -313,9 +312,6 @@ async def find_channel_replay(
     return original_id
 
 
-MALFORMED_MAX_SKEW_SECONDS = 7 * 86400
-
-
 async def drop_by_basic_filters(
     *,
     conversation_key: str,
@@ -334,37 +330,20 @@ async def drop_by_basic_filters(
     re-run judges a message the same way. Invalid UTF-8 never gets here: the
     decoder rejects it.
     """
-    from app.services.channel_filters import channel_filters
+    from app.services.channel_filters import basic_filter_checks, channel_filters
 
     filters = await channel_filters(conversation_key)
-    reason: str | None = None
-    detail = ""
-    if filters.malformed:
-        if not sender_timestamp:
-            reason, detail = "malformed", "zero timestamp"
-        elif abs(received_at - sender_timestamp) > MALFORMED_MAX_SKEW_SECONDS:
-            reason, detail = "malformed", "timestamp more than a week off"
-        elif not message_text.strip():
-            reason, detail = "malformed", "no text"
-    if (
-        reason is None
-        and filters.one_byte
-        and path
-        and path_len
-        and path_len > 0
-        and len(path) == 2 * path_len
-    ):
-        reason, detail = "one_byte", f"{path_len} hops with 1-byte hashes"
-    if reason is None and filters.repeated_hop and path and path_len:
-        repeated = repeated_hop_hashes(path, path_len)
-        if repeated:
-            reason, detail = "repeated_hop", f"hop {', '.join(repeated)} occurs more than once"
-    limit = filters.age_minutes
-    if reason is None and limit > 0 and sender_timestamp:
-        skew = received_at - sender_timestamp
-        if abs(skew) > limit * 60:
-            reason = "age"
-            detail = f"stamped {abs(skew) // 60} min {'early' if skew > 0 else 'ahead'}"
+    checks = basic_filter_checks(
+        filters,
+        message_text=message_text,
+        sender_timestamp=sender_timestamp,
+        received_at=received_at,
+        path=path,
+        path_len=path_len,
+    )
+    hit = next((check for check in checks if check.hides), None)
+    reason = hit.reason if hit else None
+    detail = hit.detail if hit else ""
     if reason is None:
         return False
     await MessageRepository.record_filtered_channel_message(

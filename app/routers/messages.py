@@ -12,6 +12,7 @@ from app.models import (
     SendDirectMessageRequest,
 )
 from app.repository import AmbiguousPublicKeyPrefixError, AppSettingsRepository, MessageRepository
+from app.services.filter_explain import FilterExplanation, explain_channel_message
 from app.services.message_send import (
     SCOPE_UNSET,
     max_text_bytes,
@@ -25,6 +26,18 @@ from app.websocket import broadcast_error, broadcast_event
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/messages", tags=["messages"])
+
+
+@router.get("/{message_id}/filter-explain", response_model=FilterExplanation)
+async def get_filter_explanation(message_id: int) -> FilterExplanation:
+    """Explain how the channel spam filters judge a stored channel message.
+
+    Re-runs the filters with the current settings and repeater locations; read-only.
+    """
+    explanation = await explain_channel_message(message_id)
+    if explanation is None:
+        raise HTTPException(status_code=404, detail="Channel message not found")
+    return explanation
 
 
 @router.get("/around/{message_id}", response_model=MessagesAroundResponse)

@@ -128,7 +128,8 @@ frontend/src/
 │   ├── TracePane.tsx           # Multi-hop route trace builder/results view
 │   ├── VisualizerView.tsx
 │   ├── PacketVisualizer3D.tsx
-│   ├── PathModal.tsx
+│   ├── PathModal.tsx           # Route dialog; shows the message id (click to copy) and, for incoming channel messages, "Why was this kept?"
+│   ├── FilterExplainPanel.tsx  # Renders GET /messages/{id}/filter-explain inside PathModal
 │   ├── PathRouteMap.tsx
 │   ├── CrackerPanel.tsx
 │   ├── BotCodeEditor.tsx
